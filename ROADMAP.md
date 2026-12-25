@@ -1,0 +1,7 @@
+# Roadmap
+
+**Now: v0.1** (the free scope in SPEC §7, and every **v0.1** row of the parity table in SPEC §4). The planner fills this repo's queue with `ready` issues from SPEC.md; the developer takes the highest-priority, then oldest, pickable one (factory DECISIONS rows 90, 94 and 108).
+
+**Build order:** Milestone 1: `Serial\*` (the table and its one reader and writer) and `Entry\Parser` with PHPUnit. Milestone 2: `Order\LineResolver`, `Rest\SerialsController`, `Order\SerialsBox` and its entry panel. Milestone 3: `Order\ReturnsWatcher`, `Order\DeletionWatcher` (mark or unlink, never delete). Milestone 4: `Admin\SearchScreen`, `Lookup\Filter`. Milestone 5: `Privacy\*`. Milestone 6: `Status\Header`, `Compat\WooCommerce`, Site Health, Copy diagnostics, the multisite and uninstall suites (§14).
+
+**Next:** feedback from the first users, then the **later** rows of the parity table, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships).

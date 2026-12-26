@@ -24,5 +24,6 @@ Open an order and find the Serial numbers box. Click Enter serials on a line, th
 * The entry panel on the order screen: paste, scan or import a CSV of serials, see what was refused, mark returned or remove. It loads only on the order edit and new-order screens, not on the orders list; removing the last serial of the last page shows the new last page.
 * The serials table, created on activation (on every site of a network, and on new sites), removed on uninstall unless "keep data" is on.
 * The `perfserial_lookup` filter: other plugins look a serial up by its key and get its matches (serial, product, order and order date, status). No customer data is returned.
+* A green, amber or red status header on the Serial Numbers screen: WooCommerce missing, table missing (with a Repair button), row limit reached, and completed orders with fewer serials than units. Without WooCommerce the screen is under Tools.
 * WooCommerce → Serial Numbers: search by a serial or its first 3 characters, filter by status, and a switch to keep the data when the plugin is deleted.
 * Privacy: Tools → Export Personal Data lists a customer's serial numbers (serial, product, order number, status); Erase Personal Data removes the link to their orders and keeps each serial number and its product. Suggested text for the privacy policy.

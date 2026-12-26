@@ -12,6 +12,8 @@ namespace Performant\SerialNumbers\Admin;
 use Automattic\WooCommerce\Utilities\OrderUtil;
 use Performant\SerialNumbers\Lifecycle;
 use Performant\SerialNumbers\Serial\Repository;
+use Performant\SerialNumbers\Serial\Table;
+use Performant\SerialNumbers\Status\Header;
 
 /**
  * Read-only search (GET, capability checked) and one POST that stores the keep-data option.
@@ -70,6 +72,14 @@ final class SearchScreen {
 			echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Saved.', 'performant-serial-numbers' ) . '</p></div>';
 		}
 
+		( new Header( $this->repo ) )->render();
+
+		if ( ! Table::is_current() ) {
+			// The red header says why; the form would only query a missing table.
+			$this->render_keep_data();
+			echo '</div>';
+			return;
+		}
 		if ( ! $this->repo->has_rows() ) {
 			$this->render_empty();
 		} else {

@@ -28,8 +28,7 @@ final class Plugin {
 		}
 		self::$booted = true;
 
-		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
-		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
+		Compat\WooCommerce::register();
 
 		// Multisite: a new site gets its table, a deleted one loses it (SPEC §11).
 		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 20 );
@@ -38,17 +37,7 @@ final class Plugin {
 		// Other plugins look serials up through this filter; it stays on without WooCommerce (SPEC F8).
 		Lookup\Filter::register();
 
-		// The routes need WooCommerce's order functions (SPEC §9).
-		if ( class_exists( 'WooCommerce' ) ) {
-			Rest\SerialsController::register();
-			Order\SerialsBox::register();
-			Order\EntryPanel::register();
-			Order\ReturnsWatcher::register();
-			Order\DeletionWatcher::register();
-			Admin\SearchScreen::register();
-			Privacy\Exporter::register();
-			Privacy\Eraser::register();
-		}
+		self::register_components();
 
 		/**
 		 * Fires once the plugin has booted.
@@ -57,13 +46,24 @@ final class Plugin {
 	}
 
 	/**
-	 * Tell WooCommerce the plugin works with its order tables (HPOS) and the cart and checkout blocks
-	 * (STANDARDS §7.3).
+	 * Hook the components that need WooCommerce's order functions (SPEC §9). Without WooCommerce only
+	 * the red status shows (§14). Public so a test can run it for either case.
+	 *
+	 * @param bool|null $woocommerce Whether WooCommerce is active; null detects it.
 	 */
-	public static function declare_woocommerce_compatibility(): void {
-		if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
-			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', PERFSERIAL_FILE, true );
-			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', PERFSERIAL_FILE, true );
+	public static function register_components( ?bool $woocommerce = null ): void {
+		if ( ! ( $woocommerce ?? Compat\WooCommerce::is_active() ) ) {
+			Status\Header::register_without_woocommerce();
+		} else {
+			Status\Header::register();
+			Rest\SerialsController::register();
+			Order\SerialsBox::register();
+			Order\EntryPanel::register();
+			Order\ReturnsWatcher::register();
+			Order\DeletionWatcher::register();
+			Admin\SearchScreen::register();
+			Privacy\Exporter::register();
+			Privacy\Eraser::register();
 		}
 	}
 }

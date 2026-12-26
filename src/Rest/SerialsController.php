@@ -12,6 +12,7 @@ namespace Performant\SerialNumbers\Rest;
 use Performant\SerialNumbers\Entry\Parser;
 use Performant\SerialNumbers\Order\LineResolver;
 use Performant\SerialNumbers\Serial\Repository;
+use Performant\SerialNumbers\Status\Header;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -286,7 +287,9 @@ final class SerialsController {
 		if ( null === $row ) {
 			return Refusals::not_found();
 		}
-		if ( ! $this->repo->delete( (int) $row['id'] ) ) {
+		$removed = $this->repo->delete( (int) $row['id'] );
+		Header::clear_short_lines();
+		if ( ! $removed ) {
 			return Refusals::not_found();
 		}
 		return rest_ensure_response( array_merge( array( 'deleted' => true ), $this->totals( $row ) ) );

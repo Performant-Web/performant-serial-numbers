@@ -35,6 +35,8 @@ final class Diagnostics {
 	 */
 	public static function enqueue(): void {
 		wp_enqueue_script( self::HANDLE, plugins_url( 'assets/js/diagnostics.js', PERFSERIAL_FILE ), array( 'wp-a11y', 'wp-i18n' ), PERFSERIAL_VERSION, true );
+		// Without this the script's own strings ("Copied.", the keyboard hint) stay English.
+		wp_set_script_translations( self::HANDLE, 'performant-serial-numbers' );
 	}
 
 	/**

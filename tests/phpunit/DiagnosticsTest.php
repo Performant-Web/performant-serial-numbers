@@ -92,16 +92,25 @@ class DiagnosticsTest extends WP_UnitTestCase {
 	}
 
 	public function test_text_never_holds_a_serial_an_email_an_order_or_a_home_path(): void {
+		global $wpdb;
 		update_option( 'home', 'https://example.org/shop/path' );
+		// Start order ids at 900000 so the id cannot be mistaken for a version, a count or a setting in the text.
+		$wpdb->query( "ALTER TABLE {$wpdb->posts} AUTO_INCREMENT = 900000" );
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->prefix}wc_orders'" ) ) {
+			$wpdb->query( "ALTER TABLE {$wpdb->prefix}wc_orders AUTO_INCREMENT = 900000" );
+		}
 		$order = new WC_Order();
 		$order->set_billing_email( 'a@example.com' );
 		$order->save();
-		$this->insert( 'SECRET123', 'shipped', $order->get_id() );
+		$order_id = $order->get_id();
+		$this->assertGreaterThanOrEqual( 900000, $order_id );
+		$this->insert( 'SECRET123', 'shipped', $order_id );
 
 		$text = $this->diagnostics()->text();
 		$this->assertStringNotContainsString( 'SECRET123', $text );
 		$this->assertStringNotContainsString( 'a@example.com', $text );
 		$this->assertStringNotContainsString( '/shop/path', $text );
+		$this->assertDoesNotMatchRegularExpression( '/\b' . $order_id . '\b/', $text );
 		$this->assertStringContainsString( 'Home URL: https://example.org', $text );
 		$this->assertStringContainsString( 'Row count: 1', $text );
 	}
@@ -142,14 +151,54 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'perfserial_table', $tests['direct'] );
 	}
 
+	/**
+	 * Run the plugin's own admin_enqueue_scripts callbacks on the current screen. Other vendors' callbacks are skipped:
+	 * they are not ours to test, and some need a full site to run.
+	 */
+	private function run_our_admin_enqueue_callbacks(): void {
+		global $wp_filter;
+		foreach ( $wp_filter['admin_enqueue_scripts']->callbacks ?? array() as $callbacks ) {
+			foreach ( $callbacks as $callback ) {
+				$fn = $callback['function'];
+				if ( is_array( $fn ) && is_object( $fn[0] ) && str_starts_with( get_class( $fn[0] ), 'Performant\\SerialNumbers\\' ) ) {
+					call_user_func( $fn );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Other admin screens must not get the script; our screen must.
+	 */
 	public function test_diagnostics_script_is_enqueued_only_on_our_screen(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
-		$this->assertFalse( wp_script_is( Diagnostics::HANDLE, 'enqueued' ) );
+		$this->assertFalse( has_action( 'admin_enqueue_scripts', array( Diagnostics::class, 'enqueue' ) ) );
+		foreach ( array( 'dashboard', 'edit-shop_order', 'woocommerce_page_wc-orders' ) as $screen_id ) {
+			set_current_screen( $screen_id );
+			$_GET = array();
+			wp_dequeue_script( Diagnostics::HANDLE );
+			$this->run_our_admin_enqueue_callbacks();
+			$this->assertFalse( wp_script_is( Diagnostics::HANDLE, 'enqueued' ), $screen_id );
+		}
+
 		$screen = new SearchScreen( new Repository() );
 		ob_start();
 		$screen->render();
 		ob_end_clean();
 		$this->assertTrue( wp_script_is( Diagnostics::HANDLE, 'enqueued' ) );
+		wp_dequeue_script( Diagnostics::HANDLE );
+	}
+
+	/**
+	 * The copy script's strings must translate, so its text domain is registered with WordPress.
+	 */
+	public function test_diagnostics_script_translations_use_our_text_domain(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$screen = new SearchScreen( new Repository() );
+		ob_start();
+		$screen->render();
+		ob_end_clean();
+		$this->assertSame( 'performant-serial-numbers', wp_scripts()->registered[ Diagnostics::HANDLE ]->textdomain ?? '' );
 		wp_dequeue_script( Diagnostics::HANDLE );
 	}
 }

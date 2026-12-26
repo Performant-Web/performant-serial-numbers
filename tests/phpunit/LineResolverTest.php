@@ -27,6 +27,9 @@ class LineResolverTest extends WP_UnitTestCase {
 		if ( ! class_exists( 'WC_Order' ) ) {
 			$this->markTestSkipped( 'WooCommerce is not active.' );
 		}
+		// These tests have no serials table; refunds here must not reach the returns watcher.
+		remove_all_actions( 'woocommerce_order_refunded' );
+		remove_all_actions( 'woocommerce_order_status_refunded' );
 	}
 
 	private function simple_product(): WC_Product_Simple {

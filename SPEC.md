@@ -149,6 +149,7 @@ The panel has a **Import CSV** file field next to the textarea. The file is read
 - [ ] Given a CSV whose first column holds 50 serials and a header row named `serial` (any case), when imported, then the textarea holds the 50 serials and not the header.
 - [ ] Given a CSV with no header, when imported, then every row's first column is used.
 - [ ] Given a file of more than 5,000 rows or more than 1 MB, or not text, when imported, then nothing is put in the textarea and a message says the limit.
+- [ ] Given a file with no serials (empty, header only, or empty first cells), when imported, then the textarea keeps what was typed in it and a message says no serial numbers were found.
 - [ ] Given quoted cells, a UTF-8 byte-order mark, semicolon separators or Windows line endings, when imported, then serials come out clean.
 - [ ] Given a cell starting with `=`, when imported and saved, then it is stored as text (it never runs anywhere; serials are never exported to a spreadsheet in v0.1).
 

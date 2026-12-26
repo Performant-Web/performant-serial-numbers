@@ -20,6 +20,17 @@ use WP_UnitTestCase;
  */
 class DeletionTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
+	/**
+	 * Storage modes where the order itself is a post (under sync the post is only a placeholder copy).
+	 *
+	 * @return array<string, array{0:string}>
+	 */
+	public static function post_storage_modes(): array {
+		return array_intersect_key( self::storage_modes(), array_flip( array( 'legacy' ) ) );
+	}
+
 	/**
 	 * The serials table.
 	 *
@@ -49,6 +60,8 @@ class DeletionTest extends WP_UnitTestCase {
 		foreach ( $this->made as $object ) {
 			$object->delete( true );
 		}
+		$this->made = array();
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -93,8 +106,6 @@ class DeletionTest extends WP_UnitTestCase {
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery
 	}
 
-
-
 	/**
 	 * All rows, ordered, without the ids that change.
 	 *
@@ -119,6 +130,7 @@ class DeletionTest extends WP_UnitTestCase {
 	 */
 	private function assertUnlinked( array $before ): void {
 		$after = $this->snapshot();
+		$this->assertSame( count( $before ), $this->rows() );
 		$this->assertCount( count( $before ), $after );
 		foreach ( $before as $i => $row ) {
 			$row['order_id']      = null;
@@ -129,8 +141,12 @@ class DeletionTest extends WP_UnitTestCase {
 
 	/**
 	 * Force-deleting an order unlinks its serials and loses none.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_deleting_an_order_unlinks_its_serials() {
+	public function test_deleting_an_order_unlinks_its_serials( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 3 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 3 ), 10 );
 		$before = $this->snapshot();
@@ -142,8 +158,12 @@ class DeletionTest extends WP_UnitTestCase {
 
 	/**
 	 * The legacy store's post delete does the same.
+	 *
+	 * @dataProvider post_storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_deleting_the_order_post_unlinks_its_serials() {
+	public function test_deleting_the_order_post_unlinks_its_serials( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 3 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 3 ), 10 );
 		$before = $this->snapshot();
@@ -154,24 +174,71 @@ class DeletionTest extends WP_UnitTestCase {
 
 	/**
 	 * Removing one line unlinks that line only.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_removing_a_line_unlinks_that_line_only() {
+	public function test_removing_a_line_unlinks_that_line_only( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 2, 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2, 'A' ), 10 );
 		$this->repo->insert_for_line( 2, $order->get_id(), $items[1], $this->serials( 2, 'B' ), 10 );
 
+		$before = $this->snapshot();
 		$order->remove_item( $items[0] );
 		$order->save();
 
-		$this->assertSame( 2, $this->linked_to( $order->get_id() ) );
-		$this->assertCount( 4, $this->snapshot() );
-		$this->assertSame( 0, $this->repo->find_by_line( $items[0], 1 )['total'] ?? 0 );
+		$this->assertLineRowsUnlinkedOnly( $before, $items[0] );
+	}
+
+	/**
+	 * Removing a line the way the order screen does (WC_AJAX::remove_order_item calls wc_delete_order_item()).
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_removing_a_line_on_the_order_screen_unlinks_that_line_only( string $mode ) {
+		$this->use_order_storage( $mode );
+		list( $order, $items ) = $this->order( array( 2, 2 ) );
+		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2, 'A' ), 10 );
+		$this->repo->insert_for_line( 2, $order->get_id(), $items[1], $this->serials( 2, 'B' ), 10 );
+		$before = $this->snapshot();
+
+		wc_delete_order_item( $items[0] );
+
+		$this->assertLineRowsUnlinkedOnly( $before, $items[0] );
+	}
+
+	/**
+	 * Assert the rows of one line lost both links, the rest are unchanged, and no row went.
+	 *
+	 * @param array $before  Snapshot before.
+	 * @param int   $line_id The removed line.
+	 */
+	private function assertLineRowsUnlinkedOnly( array $before, int $line_id ): void {
+		$after = $this->snapshot();
+		$this->assertSame( count( $before ), $this->rows() );
+		$this->assertCount( count( $before ), $after );
+		$unlinked = 0;
+		foreach ( $before as $i => $row ) {
+			if ( (int) $row['order_item_id'] === $line_id ) {
+				$row['order_id']      = null;
+				$row['order_item_id'] = null;
+				++$unlinked;
+			}
+			$this->assertSame( $row, $after[ $i ] );
+		}
+		$this->assertSame( 2, $unlinked, 'Two rows belonged to the removed line.' );
 	}
 
 	/**
 	 * Trash and restore change nothing.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_trash_and_restore_change_nothing() {
+	public function test_trash_and_restore_change_nothing( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2 ), 10 );
 		$before = $this->snapshot();
@@ -180,15 +247,19 @@ class DeletionTest extends WP_UnitTestCase {
 		$order->delete( false );
 		$this->assertSame( $before, $this->snapshot() );
 
-		wp_untrash_post( $order_id );
+		wc_get_order( $order_id )->untrash();
 		$this->assertSame( $before, $this->snapshot() );
 		$this->assertSame( 2, $this->linked_to( $order_id ) );
 	}
 
 	/**
 	 * Deleting a product changes nothing.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_deleting_a_product_changes_nothing() {
+	public function test_deleting_a_product_changes_nothing( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2 ), 10 );
 		$before = $this->snapshot();
@@ -200,8 +271,12 @@ class DeletionTest extends WP_UnitTestCase {
 
 	/**
 	 * Deleting a refund changes nothing.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_deleting_a_refund_changes_nothing() {
+	public function test_deleting_a_refund_changes_nothing( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2 ), 10 );
 		$refund = wc_create_refund(

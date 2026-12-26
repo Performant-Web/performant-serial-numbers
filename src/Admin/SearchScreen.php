@@ -13,6 +13,7 @@ use Automattic\WooCommerce\Utilities\OrderUtil;
 use Performant\SerialNumbers\Lifecycle;
 use Performant\SerialNumbers\Serial\Repository;
 use Performant\SerialNumbers\Serial\Table;
+use Performant\SerialNumbers\Status\Diagnostics;
 use Performant\SerialNumbers\Status\Header;
 
 /**
@@ -73,6 +74,7 @@ final class SearchScreen {
 		}
 
 		( new Header( $this->repo ) )->render();
+		$this->render_diagnostics();
 
 		if ( ! Table::is_current() ) {
 			// The red header says why; the form would only query a missing table.
@@ -166,6 +168,21 @@ final class SearchScreen {
 		$table = new ResultsTable( $result['rows'], $result['total'] );
 		$table->prepare_items();
 		$table->display();
+	}
+
+	/**
+	 * The Copy diagnostics block: a read-only textarea that works without JavaScript, and a button that copies it.
+	 */
+	private function render_diagnostics(): void {
+		if ( ! current_user_can( 'edit_shop_orders' ) ) {
+			return;
+		}
+		$text = ( new Diagnostics( new Header( $this->repo ), $this->repo ) )->text();
+		Diagnostics::enqueue();
+		echo '<h2>' . esc_html__( 'Diagnostics', 'performant-serial-numbers' ) . '</h2>';
+		echo '<p><label for="perfserial-diagnostics" class="screen-reader-text">' . esc_html__( 'Diagnostics', 'performant-serial-numbers' ) . '</label>';
+		echo '<textarea id="perfserial-diagnostics" class="large-text code" rows="12" readonly>' . esc_textarea( $text ) . '</textarea></p>';
+		echo '<p><button type="button" id="perfserial-copy" class="button" hidden>' . esc_html__( 'Copy diagnostics', 'performant-serial-numbers' ) . '</button></p>';
 	}
 
 	/**

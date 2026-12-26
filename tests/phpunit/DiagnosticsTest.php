@@ -1,0 +1,155 @@
+<?php
+/**
+ * Status\Diagnostics and Status\SiteHealth: the copy-paste block and the Site Health section and test (CORE C8).
+ *
+ * @package Performant\SerialNumbers
+ *
+ * phpcs:disable WordPress.WP.Capabilities.Unknown,WordPress.WP.GlobalVariablesOverride,WordPress.DB.DirectDatabaseQuery,WordPress.Security,WordPress.DB.PreparedSQL,WordPress.NamingConventions.PrefixAllGlobals -- Test setup; the core filter names are the point of the test.
+ */
+
+namespace Performant\SerialNumbers\Tests;
+
+use Performant\SerialNumbers\Admin\SearchScreen;
+use Performant\SerialNumbers\Lifecycle;
+use Performant\SerialNumbers\Serial\Key;
+use Performant\SerialNumbers\Serial\Repository;
+use Performant\SerialNumbers\Serial\Table;
+use Performant\SerialNumbers\Status\Diagnostics;
+use Performant\SerialNumbers\Status\Header;
+use Performant\SerialNumbers\Status\SiteHealth;
+use WC_Order;
+use WP_UnitTestCase;
+
+/**
+ * Covers what the diagnostics text holds and leaves out, and the two Site Health hooks.
+ */
+class DiagnosticsTest extends WP_UnitTestCase {
+
+	/**
+	 * Remove every order: the table DDL these tests run commits, so an order would outlive its test.
+	 */
+	private function remove_orders(): void {
+		foreach ( wc_get_orders( array( 'limit' => -1 ) ) as $order ) {
+			$order->delete( true );
+		}
+	}
+
+	public function set_up() {
+		parent::set_up();
+		if ( ! class_exists( 'WC_Order' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not active.' );
+		}
+		$this->remove_orders();
+		RealTables::on( $this );
+		Lifecycle::activate( false );
+		ShopRoles::grant();
+		get_role( 'administrator' )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	public function tear_down() {
+		$_GET  = array();
+		$_POST = array();
+		remove_all_filters( 'perfserial_row_cap' );
+		remove_all_filters( 'wp_redirect' );
+		delete_option( 'home' );
+		$this->remove_orders();
+		RealTables::clean_site();
+		parent::tear_down();
+	}
+
+	private function diagnostics(): Diagnostics {
+		$repo = new Repository();
+		return new Diagnostics( new Header( $repo ), $repo );
+	}
+
+	private function insert( string $serial, string $status, int $order_id ): void {
+		global $wpdb;
+		$now = gmdate( 'Y-m-d H:i:s' );
+		$wpdb->insert(
+			Table::name(),
+			array(
+				'serial'        => $serial,
+				'serial_key'    => Key::of( $serial ),
+				'active_key'    => 'shipped' === $status ? Key::of( $serial ) : null,
+				'product_id'    => 1,
+				'order_id'      => $order_id,
+				'order_item_id' => 1,
+				'status'        => $status,
+				'created_gmt'   => $now,
+				'status_gmt'    => $now,
+			)
+		);
+	}
+
+	public function test_text_has_the_environment_and_plugin_lines(): void {
+		$text = $this->diagnostics()->text();
+		foreach ( array( 'WordPress: ', 'PHP: ', 'Database server: ', 'Web server: ', 'Multisite: ', 'WooCommerce: ', 'Plugin version: ', 'Table version stored: ', 'Table version expected: ', 'Table present: ', 'Row count: ', 'Row cap: ', 'Keep data on uninstall: ', 'Scheduled events: none', 'Log: none', 'Detected problems: none' ) as $line ) {
+			$this->assertStringContainsString( $line, $text );
+		}
+		$this->assertStringContainsString( 'Active plugins: ', $text );
+		$this->assertStringContainsString( 'Theme: ', $text );
+	}
+
+	public function test_text_never_holds_a_serial_an_email_an_order_or_a_home_path(): void {
+		update_option( 'home', 'https://example.org/shop/path' );
+		$order = new WC_Order();
+		$order->set_billing_email( 'a@example.com' );
+		$order->save();
+		$this->insert( 'SECRET123', 'shipped', $order->get_id() );
+
+		$text = $this->diagnostics()->text();
+		$this->assertStringNotContainsString( 'SECRET123', $text );
+		$this->assertStringNotContainsString( 'a@example.com', $text );
+		$this->assertStringNotContainsString( '/shop/path', $text );
+		$this->assertStringContainsString( 'Home URL: https://example.org', $text );
+		$this->assertStringContainsString( 'Row count: 1', $text );
+	}
+
+	public function test_missing_table_is_listed_as_a_problem_with_its_fix_and_site_health_is_critical(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Table::name() );
+
+		$text = $this->diagnostics()->text();
+		$this->assertStringContainsString( 'The serial numbers table is missing or out of date', $text );
+		$this->assertStringContainsString( 'Repair', $text );
+		$this->assertStringContainsString( 'Table present: no', $text );
+
+		$test = SiteHealth::table_test();
+		$this->assertSame( 'critical', $test['status'] );
+		$this->assertSame( 'The serial numbers table is missing or out of date', $test['label'] );
+		$this->assertStringContainsString( 'page=perfserial', $test['actions'] );
+		$this->assertStringContainsString( Header::LEARN_URL, $test['actions'] );
+
+		Table::repair();
+		$this->assertSame( 'good', SiteHealth::table_test()['status'] );
+		$this->assertSame( 'The serial numbers table is ready', SiteHealth::table_test()['label'] );
+	}
+
+	public function test_debug_information_filter_adds_the_section_without_the_plugins_list(): void {
+		$info = apply_filters( 'debug_information', array() );
+		$this->assertArrayHasKey( 'performant-serial-numbers', $info );
+		$section = $info['performant-serial-numbers'];
+		$this->assertSame( 'Performant Serial Numbers', $section['label'] );
+		$this->assertArrayHasKey( 'table_present', $section['fields'] );
+		$this->assertArrayHasKey( 'keep_data', $section['fields'] );
+		$this->assertArrayNotHasKey( 'active_plugins', $section['fields'] );
+	}
+
+	public function test_site_health_test_is_registered(): void {
+		SiteHealth::register();
+		$tests = apply_filters( 'site_status_tests', array() );
+		$this->assertArrayHasKey( 'perfserial_table', $tests['direct'] );
+	}
+
+	public function test_diagnostics_script_is_enqueued_only_on_our_screen(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$this->assertFalse( wp_script_is( Diagnostics::HANDLE, 'enqueued' ) );
+		$screen = new SearchScreen( new Repository() );
+		ob_start();
+		$screen->render();
+		ob_end_clean();
+		$this->assertTrue( wp_script_is( Diagnostics::HANDLE, 'enqueued' ) );
+		wp_dequeue_script( Diagnostics::HANDLE );
+	}
+}

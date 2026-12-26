@@ -212,7 +212,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
 
 ## 9. Design
 
-- **Components** (16, one job each; CORE C1–C14 excluded):
+- **Components** (18, one job each; CORE C1–C14 excluded):
   1. `Serial\Table`: schema, creation and repair through C12.
   2. `Serial\Repository`: insert in batches, find by line, count by order, search, status change, unlink, delete; all SQL prepared, only our table.
   3. `Serial\Key`: the serial-key rule and the serial's own validation.
@@ -229,6 +229,8 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
   14. `Privacy\Eraser`: unlink by email, and the policy text.
   15. `Status\Header`: the checks of F9.
   16. `Compat\WooCommerce`: HPOS and block-checkout compatibility declarations, and the "WooCommerce missing" guard.
+  17. `Status\Diagnostics`: the Copy diagnostics text (versions, counts, settings, detected problems; never a serial, order, person, full URL or another plugin's option) and `assets/js/diagnostics.js` (the copy button).
+  18. `Status\SiteHealth`: the Site Health → Info section and the table test (`perfserial_table`), on WordPress's own screen.
 - **Data.** One custom table `{prefix}perfserial_serials`:
   `id` bigint unsigned auto-increment primary key; `serial` varchar(80); `serial_key` varchar(80); `active_key` varchar(80) NULL; `product_id` bigint unsigned; `order_id` bigint unsigned NULL; `order_item_id` bigint unsigned NULL; `status` varchar(20); `created_gmt` datetime; `status_gmt` datetime.
   Indexes: unique (`product_id`, `active_key`) (uniqueness, F3); (`serial_key`, `product_id`) (exact and begins-with search, lookup); (`order_id`, `order_item_id`) (the order screen counts and the line list); (`status`, `serial_key`) (the status filter). Row cap 1,000,000 (filter). No user id, no IP, no customer name or email: the only link to a person is `order_id`.
@@ -267,6 +269,7 @@ No settings screen in v0.1; the only choice is "keep data on uninstall", on our 
 | `src/Lookup/Filter` | F8 | administrator (through Warranty Registration's screen, or a test) |
 | `src/Privacy/*` | F7 | administrator |
 | `src/Status/Header`, `src/Compat/WooCommerce` | F9 | administrator |
+| `src/Status/Diagnostics`, `src/Status/SiteHealth` | F9 | administrator |
 
 ## 10. Performance budget
 

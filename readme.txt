@@ -25,5 +25,6 @@ Open an order and find the Serial numbers box. Click Enter serials on a line, th
 * The serials table, created on activation (on every site of a network, and on new sites), removed on uninstall unless "keep data" is on.
 * The `perfserial_lookup` filter: other plugins look a serial up by its key and get its matches (serial, product, order and order date, status). No customer data is returned.
 * A green, amber or red status header on the Serial Numbers screen: WooCommerce missing, table missing (with a Repair button), row limit reached, and completed orders with fewer serials than units. Without WooCommerce the screen is under Tools.
+* Copy diagnostics on WooCommerce → Serial Numbers: a plain-text block of versions, counts, settings and detected problems to paste into a support request. It never holds a serial, an order, a person or a full URL. The same facts appear in Site Health → Info, with a Site Health test for the serial numbers table.
 * WooCommerce → Serial Numbers: search by a serial or its first 3 characters, filter by status, and a switch to keep the data when the plugin is deleted.
 * Privacy: Tools → Export Personal Data lists a customer's serial numbers (serial, product, order number, status); Erase Personal Data removes the link to their orders and keeps each serial number and its product. Suggested text for the privacy policy.

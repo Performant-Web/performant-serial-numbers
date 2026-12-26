@@ -57,7 +57,18 @@ abstract class WC_Abstract_Order extends WC_Data {
 	public function get_qty_refunded_for_item( $item_id, $item_type = 'line_item' ) {}
 }
 
-class WC_Order extends WC_Abstract_Order {}
+class WC_Order extends WC_Abstract_Order {
+
+	/**
+	 * @return string
+	 */
+	public function get_order_number() {}
+
+	/**
+	 * @return string
+	 */
+	public function get_edit_order_url() {}
+}
 
 /**
  * @param int $item_id Order item id.

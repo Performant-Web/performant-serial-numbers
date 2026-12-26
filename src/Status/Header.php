@@ -112,6 +112,49 @@ final class Header {
 	}
 
 	/**
+	 * Every check that is not green, each with its cause and fix in plain words (for Copy diagnostics and Site Health).
+	 *
+	 * @return array<int,array{ cause:string, fix:string }>
+	 */
+	public function problems(): array {
+		if ( ! ( $this->woocommerce ?? WooCommerce::is_active() ) ) {
+			return array(
+				array(
+					'cause' => __( 'WooCommerce is not active.', 'performant-serial-numbers' ),
+					'fix'   => __( 'Activate WooCommerce.', 'performant-serial-numbers' ),
+				),
+			);
+		}
+		if ( ! Table::is_current() ) {
+			return array(
+				array(
+					'cause' => __( 'The serial numbers table is missing or out of date, so serials cannot be saved or searched.', 'performant-serial-numbers' ),
+					'fix'   => __( 'Press Repair on WooCommerce → Serial Numbers. If it fails, the database user may lack the CREATE privilege.', 'performant-serial-numbers' ),
+				),
+			);
+		}
+		$problems = array();
+		$totals   = $this->repo->totals( $this->month_start_gmt() );
+		$cap      = (int) apply_filters( 'perfserial_row_cap', Repository::DEFAULT_ROW_CAP );
+		if ( $totals['total'] >= $cap ) {
+			$problems[] = array(
+				/* translators: %s: the row limit */
+				'cause' => sprintf( __( 'The serial numbers table holds its limit of %s rows, so new serials are refused.', 'performant-serial-numbers' ), number_format_i18n( $cap ) ),
+				'fix'   => __( 'Delete serials no longer needed, or raise the limit with the perfserial_row_cap filter.', 'performant-serial-numbers' ),
+			);
+		}
+		$short = $this->short_lines();
+		if ( $short['lines'] > 0 ) {
+			$problems[] = array(
+				/* translators: 1: number of lines, 2: number of orders */
+				'cause' => sprintf( __( '%1$d lines on %2$d completed orders from the last 30 days have fewer serials than units.', 'performant-serial-numbers' ), $short['lines'], $short['orders'] ),
+				'fix'   => __( 'Open the order and enter the missing serials on the order screen.', 'performant-serial-numbers' ),
+			);
+		}
+		return $problems;
+	}
+
+	/**
 	 * Repair (admin-post): capability, nonce, clear the stored version, run the migrations, go back.
 	 */
 	public function handle_repair(): void {

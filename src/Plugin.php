@@ -62,6 +62,7 @@ final class Plugin {
 			Order\ReturnsWatcher::register();
 			Order\DeletionWatcher::register();
 			Admin\SearchScreen::register();
+			Status\SiteHealth::register();
 			Privacy\Exporter::register();
 			Privacy\Eraser::register();
 		}

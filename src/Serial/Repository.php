@@ -21,6 +21,20 @@ final class Repository {
 	public const DEFAULT_ROW_CAP = 1000000;
 
 	/**
+	 * The reads.
+	 *
+	 * @var Finder
+	 */
+	private Finder $finder;
+
+	/**
+	 * Build the read helper.
+	 */
+	public function __construct() {
+		$this->finder = new Finder();
+	}
+
+	/**
 	 * Store serials on one order line (F1, F3, F9).
 	 *
 	 * @param int      $product_id    The product.
@@ -90,18 +104,7 @@ final class Repository {
 	 * @return array{rows: array<int,array<string,mixed>>, total: int}
 	 */
 	public function find_by_line( int $order_item_id, int $page ): array {
-		global $wpdb;
-		$table  = Table::name();
-		$offset = max( 0, $page - 1 ) * self::PER_PAGE;
-		$total  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE order_item_id = %d", $order_item_id ) );
-		$rows   = $wpdb->get_results(
-			$wpdb->prepare( "SELECT * FROM {$table} WHERE order_item_id = %d ORDER BY id ASC LIMIT %d OFFSET %d", $order_item_id, self::PER_PAGE, $offset ),
-			ARRAY_A
-		);
-		return array(
-			'rows'  => is_array( $rows ) ? $rows : array(),
-			'total' => $total,
-		);
+		return $this->finder->find_by_line( $order_item_id, $page );
 	}
 
 	/**
@@ -113,45 +116,7 @@ final class Repository {
 	 * @return array{key: string, prefix: bool, rows: array<int,array<string,mixed>>, total: int}
 	 */
 	public function search( string $term, string $status = '', int $page = 1 ): array {
-		global $wpdb;
-		$table  = Table::name();
-		$key    = Key::of( $term );
-		$prefix = mb_strlen( $key ) >= 3;
-		$out    = array(
-			'key'    => $key,
-			'prefix' => $prefix,
-			'rows'   => array(),
-			'total'  => 0,
-		);
-		if ( '' === $key ) {
-			return $out;
-		}
-
-		$where = $prefix ? 'serial_key LIKE %s' : 'serial_key = %s';
-		$args  = array( $prefix ? $wpdb->esc_like( $key ) . '%' : $key );
-		if ( in_array( $status, array( 'shipped', 'returned' ), true ) ) {
-			$where .= ' AND status = %s';
-			$args[] = $status;
-		}
-
-		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $args ) );
-		if ( null === $total ) {
-			return $out;
-		}
-		$offset = max( 0, $page - 1 ) * self::PER_PAGE;
-		$rows   = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT * FROM {$table} WHERE {$where} ORDER BY ( serial_key = %s ) DESC, serial_key ASC, id ASC LIMIT %d OFFSET %d",
-				array_merge( $args, array( $key, self::PER_PAGE, $offset ) )
-			),
-			ARRAY_A
-		);
-		if ( ! is_array( $rows ) ) {
-			return $out;
-		}
-		$out['rows']  = $rows;
-		$out['total'] = (int) $total;
-		return $out;
+		return $this->finder->search( $term, $status, $page );
 	}
 
 	/**
@@ -163,25 +128,7 @@ final class Repository {
 	 * @return list<array<string,mixed>>
 	 */
 	public function find_by_key( string $key, int $product_id, int $limit ): array {
-		global $wpdb;
-		$table = Table::name();
-		$args  = array( $key );
-		$where = 'serial_key = %s';
-		if ( $product_id > 0 ) {
-			$where .= ' AND product_id = %d';
-			$args[] = $product_id;
-		}
-		$args[] = $limit;
-		/**
-		 * The matching rows, or null when the query fails.
-		 *
-		 * @var list<array<string,mixed>>|null $rows
-		 */
-		$rows = $wpdb->get_results(
-			$wpdb->prepare( "SELECT id, serial, product_id, order_id, status, created_gmt FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d", $args ),
-			ARRAY_A
-		);
-		return is_array( $rows ) ? $rows : array();
+		return $this->finder->find_by_key( $key, $product_id, $limit );
 	}
 
 	/**
@@ -191,7 +138,7 @@ final class Repository {
 	 * @return array<int,int> order_item_id => shipped count.
 	 */
 	public function count_by_order( int $order_id ): array {
-		return $this->order_counts( $order_id )['shipped'];
+		return $this->finder->count_by_order( $order_id );
 	}
 
 	/**
@@ -201,24 +148,7 @@ final class Repository {
 	 * @return array{ shipped: array<int,int>, returned: int }
 	 */
 	public function order_counts( int $order_id ): array {
-		global $wpdb;
-		$table = Table::name();
-		$rows  = $wpdb->get_results(
-			$wpdb->prepare( "SELECT order_item_id, status, COUNT(*) AS n FROM {$table} WHERE order_id = %d AND status IN ( 'shipped', 'returned' ) GROUP BY order_item_id, status", $order_id ),
-			ARRAY_A
-		);
-		$out   = array(
-			'shipped'  => array(),
-			'returned' => 0,
-		);
-		foreach ( (array) $rows as $row ) {
-			if ( 'returned' === $row['status'] ) {
-				$out['returned'] += (int) $row['n'];
-			} else {
-				$out['shipped'][ (int) $row['order_item_id'] ] = (int) $row['n'];
-			}
-		}
-		return $out;
+		return $this->finder->order_counts( $order_id );
 	}
 
 	/**
@@ -282,10 +212,7 @@ final class Repository {
 	 * @return array<string,mixed>|null
 	 */
 	public function get( int $id ): ?array {
-		global $wpdb;
-		$table = Table::name();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A );
-		return is_array( $row ) ? $row : null;
+		return $this->finder->get( $id );
 	}
 
 	/**
@@ -595,9 +522,7 @@ final class Repository {
 	 * Whether the table holds any row at all (one indexed read), for the screen's empty state.
 	 */
 	public function has_rows(): bool {
-		global $wpdb;
-		$table = Table::name();
-		return null !== $wpdb->get_var( "SELECT 1 FROM {$table} LIMIT 1" );
+		return $this->finder->has_rows();
 	}
 
 	/**
@@ -614,9 +539,7 @@ final class Repository {
 	 * Count every row, for the cap.
 	 */
 	private function count_rows(): int {
-		global $wpdb;
-		$table = Table::name();
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		return $this->finder->count_rows();
 	}
 
 	/**

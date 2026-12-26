@@ -188,4 +188,43 @@ class SerialsBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Product deleted: no new serials', $html );
 		$this->assertDoesNotMatchRegularExpression( '/Gone.*Enter serials/s', $html );
 	}
+
+	/**
+	 * The "rows stay returned" note shows for a cancelled order set back, and not otherwise.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_returned_note_shows_after_cancel_then_set_back( string $mode ) {
+		$this->use_order_storage( $mode );
+		$note                 = 'Some serials on this order are marked returned. Mark shipped any unit that went out again.';
+		list( $order, $item ) = $this->order( 2 );
+		( new Repository() )->insert_for_line( 1, $order->get_id(), $item, array( 'A', 'B' ), 10 );
+
+		$order->set_status( 'processing' );
+		$order->save();
+		$this->assertStringNotContainsString( $note, $this->html( wc_get_order( $order->get_id() ) ), 'never cancelled' );
+
+		$order->set_status( 'cancelled' );
+		$order->save();
+		$this->assertStringNotContainsString( $note, $this->html( wc_get_order( $order->get_id() ) ), 'while cancelled' );
+
+		$order = wc_get_order( $order->get_id() );
+		$order->set_status( 'processing' );
+		$order->save();
+		$this->assertStringContainsString( $note, $this->html( wc_get_order( $order->get_id() ) ), 'set back' );
+	}
+
+	/**
+	 * An order that was never cancelled or refunded has no note, even with shipped serials.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_returned_note_hidden_when_nothing_returned( string $mode ) {
+		$this->use_order_storage( $mode );
+		list( $order, $item ) = $this->order( 1 );
+		( new Repository() )->insert_for_line( 1, $order->get_id(), $item, array( 'A' ), 10 );
+		$this->assertStringNotContainsString( 'marked returned', $this->html( wc_get_order( $order->get_id() ) ) );
+	}
 }

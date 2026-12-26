@@ -22,11 +22,35 @@ final class EntryPanel {
 	}
 
 	/**
+	 * Whether this screen is an order edit or new-order screen (HPOS or legacy).
+	 *
+	 * @param string $screen_id       The current screen id.
+	 * @param string $order_screen_id The order screen id for this store.
+	 * @param string $action          The request's action, or '' when none.
+	 */
+	public static function is_order_edit( string $screen_id, string $order_screen_id, string $action ): bool {
+		if ( $screen_id !== $order_screen_id ) {
+			return false;
+		}
+		// HPOS uses one screen for the orders list and the edit screen; only the action tells them apart.
+		if ( 'woocommerce_page_wc-orders' !== $order_screen_id ) {
+			return true;
+		}
+		return in_array( $action, array( 'edit', 'new' ), true );
+	}
+
+	/**
 	 * Enqueue on the order edit screen (HPOS or legacy) and nowhere else.
 	 */
 	public function enqueue(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( null === $screen || ! function_exists( 'wc_get_page_screen_id' ) || wc_get_page_screen_id( 'shop-order' ) !== $screen->id ) {
+		if ( null === $screen || ! function_exists( 'wc_get_page_screen_id' ) ) {
+			return;
+		}
+		// Read-only: the action only picks which screen this is; nothing is changed by it.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
+		if ( ! self::is_order_edit( $screen->id, wc_get_page_screen_id( 'shop-order' ), $action ) ) {
 			return;
 		}
 

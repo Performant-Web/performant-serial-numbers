@@ -198,6 +198,8 @@
 		const path = BASE + '/items/' + this.itemId + '/serials';
 		return apiFetch( { path: path + '?page=' + this.page } ).then(
 			function ( data ) {
+				// The server may answer an earlier page than asked for; the pager follows its answer.
+				self.page = data.page;
 				self.setCount( data.entered, data.expected );
 				self.renderList( data );
 			},

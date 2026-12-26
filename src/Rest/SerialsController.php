@@ -193,13 +193,19 @@ final class SerialsController {
 		if ( is_wp_error( $found ) ) {
 			return $found;
 		}
-		$page = max( 1, (int) $request['page'] );
-		$data = $this->repo->find_by_line( $item_id, $page );
+		$page  = max( 1, (int) $request['page'] );
+		$data  = $this->repo->find_by_line( $item_id, $page );
+		$pages = (int) ceil( $data['total'] / Repository::PER_PAGE );
+		// After the last serial of the last page is removed, answer the new last page, not an empty one.
+		if ( $page > $pages ) {
+			$page = max( 1, $pages );
+			$data = $this->repo->find_by_line( $item_id, $page );
+		}
 		return rest_ensure_response(
 			array(
 				'serials'  => array_map( array( $this, 'present' ), $data['rows'] ),
 				'page'     => $page,
-				'pages'    => (int) ceil( $data['total'] / Repository::PER_PAGE ),
+				'pages'    => $pages,
 				'entered'  => $data['total'],
 				'expected' => $found['expected'],
 			)

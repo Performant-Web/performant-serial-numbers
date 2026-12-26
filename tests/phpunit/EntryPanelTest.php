@@ -25,7 +25,7 @@ class EntryPanelTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		unset( $GLOBALS['current_screen'] );
+		unset( $GLOBALS['current_screen'], $_GET['action'] );
 		parent::tear_down();
 	}
 
@@ -55,11 +55,44 @@ class EntryPanelTest extends WP_UnitTestCase {
 		if ( 'shop_order' === $screen_id || 'woocommerce_page_wc-orders' === $screen_id ) {
 			// Match whichever one this site's WooCommerce uses as the order screen.
 			$screen_id = wc_get_page_screen_id( 'shop-order' );
+			// On HPOS the edit screen is told apart from the list by its action.
+			$_GET['action'] = 'edit';
 		}
 		if ( '' !== $screen_id ) {
 			set_current_screen( $screen_id );
 		}
 		( new EntryPanel() )->enqueue();
 		$this->assertSame( $expected, wp_script_is( EntryPanel::HANDLE, 'enqueued' ) );
+	}
+
+	/**
+	 * HPOS shares one screen id between the orders list and the edit screen; the action tells them apart.
+	 *
+	 * @return array<string, array{0:string,1:string,2:string,3:bool}>
+	 */
+	public static function order_screens(): array {
+		$hpos = 'woocommerce_page_wc-orders';
+		return array(
+			'hpos edit'           => array( $hpos, $hpos, 'edit', true ),
+			'hpos new order'      => array( $hpos, $hpos, 'new', true ),
+			'hpos orders list'    => array( $hpos, $hpos, '', false ),
+			'hpos list with list' => array( $hpos, $hpos, 'list', false ),
+			'legacy order edit'   => array( 'shop_order', 'shop_order', '', true ),
+			'legacy orders list'  => array( 'edit-shop_order', 'shop_order', '', false ),
+			'dashboard'           => array( 'dashboard', 'shop_order', '', false ),
+		);
+	}
+
+	/**
+	 * Only the order edit and new-order screens count as the order screen.
+	 *
+	 * @dataProvider order_screens
+	 * @param string $screen_id       The current screen id.
+	 * @param string $order_screen_id The order screen id for this store (legacy or HPOS).
+	 * @param string $action          The request's action, or '' when none.
+	 * @param bool   $expected        Whether the panel belongs on this screen.
+	 */
+	public function test_order_edit_screen_is_told_apart_from_the_list( string $screen_id, string $order_screen_id, string $action, bool $expected ) {
+		$this->assertSame( $expected, EntryPanel::is_order_edit( $screen_id, $order_screen_id, $action ) );
 	}
 }

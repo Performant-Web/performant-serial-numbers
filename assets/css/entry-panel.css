@@ -1,0 +1,10 @@
+.perfserial-panel td { background: #f6f7f7; }
+.perfserial-panel textarea { width: 100%; min-height: 8em; font-family: monospace; }
+.perfserial-panel .perfserial-status { margin: 0.5em 0; }
+.perfserial-panel .perfserial-refused,
+.perfserial-panel .perfserial-list { margin: 0.5em 0 0.5em 1.5em; list-style: disc; }
+.perfserial-panel .perfserial-list { list-style: none; margin-left: 0; }
+.perfserial-panel .perfserial-list li { display: flex; gap: 0.75em; align-items: center; padding: 2px 0; }
+.perfserial-panel .perfserial-serial { font-family: monospace; min-width: 12em; }
+.perfserial-panel .perfserial-row-error { color: #b32d2e; }
+.perfserial-panel .spinner { float: none; margin: 0 0 0 0.5em; }

@@ -69,7 +69,7 @@ trait OrderStorage {
 		$this->set_storage_options(
 			array(
 				'woocommerce_custom_orders_table_enabled' => 'legacy' === $mode ? 'no' : 'yes',
-				'woocommerce_custom_orders_table_data_sync_enabled' => in_array( $mode, array( 'legacy', 'sync' ), true ) ? 'yes' : 'no',
+				'woocommerce_custom_orders_table_data_sync_enabled' => 'sync' === $mode ? 'yes' : 'no',
 			)
 		);
 	}

@@ -8,5 +8,7 @@ parameters:
 		- performant-serial-numbers.php
 		- uninstall.php
 		- src
+	scanFiles:
+		- tests/phpstan-stubs/woocommerce.php
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php

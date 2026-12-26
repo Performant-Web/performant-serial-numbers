@@ -60,7 +60,8 @@ final class SerialsBox {
 		}
 
 		Lifecycle::maybe_upgrade();
-		$counts = $this->repo->count_by_order( (int) $order->get_id() );
+		$all    = $this->repo->order_counts( (int) $order->get_id() );
+		$counts = $all['shipped'];
 		$rows   = array();
 		foreach ( $this->lines->lines( $order ) as $line ) {
 			$entered = $counts[ $line['item_id'] ] ?? 0;
@@ -79,6 +80,9 @@ final class SerialsBox {
 			$this->render_row( $row[0], $row[1] );
 		}
 		echo '</tbody></table>';
+		if ( $all['returned'] > 0 && ! in_array( $order->get_status(), array( 'cancelled', 'refunded' ), true ) ) {
+			echo '<p>' . esc_html__( 'Some serials on this order are marked returned. Mark shipped any unit that went out again.', 'performant-serial-numbers' ) . '</p>';
+		}
 	}
 
 	/**

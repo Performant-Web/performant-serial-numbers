@@ -161,15 +161,32 @@ final class Repository {
 	 * @return array<int,int> order_item_id => shipped count.
 	 */
 	public function count_by_order( int $order_id ): array {
+		return $this->order_counts( $order_id )['shipped'];
+	}
+
+	/**
+	 * Shipped serials per line, and the order's returned total, in one grouped query.
+	 *
+	 * @param int $order_id The order.
+	 * @return array{ shipped: array<int,int>, returned: int }
+	 */
+	public function order_counts( int $order_id ): array {
 		global $wpdb;
 		$table = Table::name();
 		$rows  = $wpdb->get_results(
-			$wpdb->prepare( "SELECT order_item_id, COUNT(*) AS n FROM {$table} WHERE order_id = %d AND status = 'shipped' GROUP BY order_item_id", $order_id ),
+			$wpdb->prepare( "SELECT order_item_id, status, COUNT(*) AS n FROM {$table} WHERE order_id = %d AND status IN ( 'shipped', 'returned' ) GROUP BY order_item_id, status", $order_id ),
 			ARRAY_A
 		);
-		$out   = array();
+		$out   = array(
+			'shipped'  => array(),
+			'returned' => 0,
+		);
 		foreach ( (array) $rows as $row ) {
-			$out[ (int) $row['order_item_id'] ] = (int) $row['n'];
+			if ( 'returned' === $row['status'] ) {
+				$out['returned'] += (int) $row['n'];
+			} else {
+				$out['shipped'][ (int) $row['order_item_id'] ] = (int) $row['n'];
+			}
 		}
 		return $out;
 	}

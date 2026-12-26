@@ -40,6 +40,7 @@ final class Plugin {
 			Rest\SerialsController::register();
 			Order\SerialsBox::register();
 			Order\EntryPanel::register();
+			Order\ReturnsWatcher::register();
 		}
 
 		/**

@@ -31,7 +31,9 @@ final class EntryPanel {
 		}
 
 		wp_enqueue_style( self::HANDLE, plugins_url( 'assets/css/entry-panel.css', PERFSERIAL_FILE ), array(), PERFSERIAL_VERSION );
-		wp_enqueue_script( self::HANDLE, plugins_url( 'assets/js/entry-panel.js', PERFSERIAL_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), PERFSERIAL_VERSION, true );
+		wp_enqueue_script( self::HANDLE . '-csv', plugins_url( 'assets/js/csv-read.js', PERFSERIAL_FILE ), array( 'wp-i18n' ), PERFSERIAL_VERSION, true );
+		wp_enqueue_script( self::HANDLE, plugins_url( 'assets/js/entry-panel.js', PERFSERIAL_FILE ), array( 'wp-api-fetch', 'wp-i18n', self::HANDLE . '-csv' ), PERFSERIAL_VERSION, true );
 		wp_set_script_translations( self::HANDLE, 'performant-serial-numbers' );
+		wp_set_script_translations( self::HANDLE . '-csv', 'performant-serial-numbers' );
 	}
 }

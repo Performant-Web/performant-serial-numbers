@@ -10,6 +10,7 @@
 	const __ = window.wp.i18n.__;
 	const sprintf = window.wp.i18n.sprintf;
 	const CHUNK = 500;
+	const MAX_BYTES = 1048576;
 	const BASE = '/performant-serial/v1';
 	let open = null;
 
@@ -97,6 +98,7 @@
 		this.spinner = el( 'span', { class: 'spinner' } );
 		cell.appendChild( this.save );
 		cell.appendChild( this.spinner );
+		this.addImport( cell, id );
 		this.status = el( 'p', { class: 'perfserial-status', role: 'status' } );
 		this.refused = el( 'ul', { class: 'perfserial-refused' } );
 		this.list = el( 'ul', { class: 'perfserial-list' } );
@@ -110,6 +112,64 @@
 		row.parentNode.insertBefore( this.row, row.nextSibling );
 		this.textarea.focus();
 		this.load();
+	};
+
+	// Import CSV: read in the browser, the first column replaces the textarea. Never uploaded.
+	Panel.prototype.addImport = function ( cell, id ) {
+		const self = this;
+		const input = el( 'input', {
+			type: 'file',
+			id: id + '-csv',
+			accept: '.csv,.txt,text/csv,text/plain',
+		} );
+		const wrap = el( 'p', { class: 'perfserial-import' } );
+		wrap.appendChild(
+			el(
+				'label',
+				{ for: id + '-csv' },
+				__( 'Import CSV', 'performant-serial-numbers' ) + ' '
+			)
+		);
+		wrap.appendChild( input );
+		input.addEventListener( 'change', function () {
+			const file = input.files[ 0 ];
+			if ( file ) {
+				self.importFile( file );
+			}
+			input.value = '';
+		} );
+		cell.appendChild( wrap );
+	};
+
+	Panel.prototype.importFile = function ( file ) {
+		const self = this;
+		if ( file.size > MAX_BYTES ) {
+			this.say(
+				__(
+					'The file is larger than 1 MB.',
+					'performant-serial-numbers'
+				)
+			);
+			return Promise.resolve();
+		}
+		return file.text().then( function ( text ) {
+			const result = window.perfserialReadCsv( text );
+			if ( result.error ) {
+				self.say( result.error );
+				return;
+			}
+			self.textarea.value = result.serials.join( '\n' );
+			self.say(
+				sprintf(
+					/* translators: %d: number of serials read from the file */
+					__(
+						'%d serials read. Review them, then Save.',
+						'performant-serial-numbers'
+					),
+					result.serials.length
+				)
+			);
+		} );
 	};
 
 	Panel.prototype.close = function () {

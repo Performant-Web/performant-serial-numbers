@@ -222,6 +222,60 @@ final class Repository {
 	}
 
 	/**
+	 * Shipped serials per order line across several orders, in one grouped query.
+	 *
+	 * @param int[] $order_ids Orders.
+	 * @return array<int,int> order_item_id => shipped count.
+	 */
+	public function count_by_orders( array $order_ids ): array {
+		global $wpdb;
+		$ids = $this->ids( $order_ids );
+		if ( ! $ids ) {
+			return array();
+		}
+		$table = Table::name();
+		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare( "SELECT order_item_id, COUNT(*) AS n FROM {$table} WHERE order_id IN ( {$in} ) AND status = 'shipped' GROUP BY order_item_id", $ids ),
+			ARRAY_A
+		);
+		$out   = array();
+		foreach ( (array) $rows as $row ) {
+			$out[ (int) $row['order_item_id'] ] = (int) $row['n'];
+		}
+		return $out;
+	}
+
+	/**
+	 * Row counts for the status header, in one query.
+	 *
+	 * @param string $month_start_gmt First moment of this month, in GMT (Y-m-d H:i:s).
+	 * @return array{ total:int, shipped:int, returned:int, month:int }
+	 */
+	public function totals( string $month_start_gmt ): array {
+		global $wpdb;
+		$table = Table::name();
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare( "SELECT status, COUNT(*) AS n, SUM( created_gmt >= %s ) AS this_month FROM {$table} GROUP BY status", $month_start_gmt ),
+			ARRAY_A
+		);
+		$out   = array(
+			'total'    => 0,
+			'shipped'  => 0,
+			'returned' => 0,
+			'month'    => 0,
+		);
+		foreach ( (array) $rows as $row ) {
+			$out['total'] += (int) $row['n'];
+			$out['month'] += (int) $row['this_month'];
+			if ( isset( $out[ $row['status'] ] ) ) {
+				$out[ $row['status'] ] = (int) $row['n'];
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * One row, or null.
 	 *
 	 * @param int $id Row id.

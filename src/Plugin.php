@@ -35,6 +35,11 @@ final class Plugin {
 		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 20 );
 		add_action( 'wp_uninitialize_site', array( Lifecycle::class, 'uninitialize_site' ) );
 
+		// The routes need WooCommerce's order functions (SPEC §9).
+		if ( class_exists( 'WooCommerce' ) ) {
+			Rest\SerialsController::register();
+		}
+
 		/**
 		 * Fires once the plugin has booted.
 		 */

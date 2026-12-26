@@ -218,7 +218,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
   4. `Entry\Parser`: splits a paste into serials, drops blanks, flags repeats within the list (PHP; the same rule is in the script for the CSV read).
   5. `Order\SerialsBox`: the box on the order edit screen (HPOS and legacy), counts per line.
   6. `Order\EntryPanel`: the admin script and its markup: textarea, scanner focus, CSV read in the browser, chunked save, refused list, the line's serial list.
-  7. `Rest\SerialsController`: the routes below.
+  7. `Rest\SerialsController`: the routes below. `Rest\Refusals` (its helper) words each refusal and links the other order.
   8. `Order\LineResolver`: which lines are tracked, m per line, product id per line; through WooCommerce's functions only.
   9. `Order\ReturnsWatcher`: order status changes and refunds (F4).
   10. `Order\DeletionWatcher`: deleted orders and removed lines (F6).

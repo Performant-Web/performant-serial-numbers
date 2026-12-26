@@ -222,7 +222,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
   8. `Order\LineResolver`: which lines are tracked, m per line, product id per line; through WooCommerce's functions only.
   9. `Order\ReturnsWatcher`: order status changes and refunds (F4).
   10. `Order\DeletionWatcher`: deleted orders and removed lines (F6).
-  11. `Admin\SearchScreen`: WooCommerce → Serial Numbers, search, filter, empty state.
+  11. `Admin\SearchScreen`: WooCommerce → Serial Numbers, search, filter, empty state, keep-data switch. `Admin\ResultsTable` (its helper, a `WP_List_Table`) prints the results.
   12. `Lookup\Filter`: `perfserial_lookup`.
   13. `Privacy\Exporter`: export by email.
   14. `Privacy\Eraser`: unlink by email, and the policy text.

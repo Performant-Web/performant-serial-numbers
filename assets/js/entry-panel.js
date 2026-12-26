@@ -158,6 +158,16 @@
 				self.say( result.error );
 				return;
 			}
+			// An empty or header-only file must not wipe serials already typed here.
+			if ( ! result.serials.length ) {
+				self.say(
+					__(
+						'No serial numbers found in this file.',
+						'performant-serial-numbers'
+					)
+				);
+				return;
+			}
 			self.textarea.value = result.serials.join( '\n' );
 			self.say(
 				sprintf(

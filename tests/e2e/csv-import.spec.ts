@@ -76,5 +76,14 @@ test.describe( 'CSV import', () => {
 		} );
 		await expect( page.locator( '.perfserial-status' ) ).toHaveText( 'This is not a CSV or text file.' );
 		await expect( box ).toHaveValue( '' );
+
+		await box.fill( 'KEEP-1' );
+		await page.getByLabel( 'Import CSV' ).setInputFiles( {
+			name: 'header-only.csv',
+			mimeType: 'text/csv',
+			buffer: Buffer.from( 'Serial\n' ),
+		} );
+		await expect( page.locator( '.perfserial-status' ) ).toHaveText( 'No serial numbers found in this file.' );
+		await expect( box ).toHaveValue( 'KEEP-1' );
 	} );
 } );

@@ -15,7 +15,7 @@ Performant Serial Numbers is in development and not yet released.
 
 == How to enter serial numbers ==
 
-Open an order and find the Serial numbers box. Click Enter serials on a line, then paste or scan the serials into the box, one per line, and click Save. Serials that were refused (already used on another order, repeated in your list, and so on) stay in the box with the reason, so you can fix them and save again. To load a list from a file, use Import CSV: the first column is read, a header named serial is skipped, up to 5,000 rows and 1 MB, read in your browser (the file is never uploaded). Review the serials, then Save. Under the box, each saved serial can be marked returned or removed.
+Open an order and find the Serial numbers box. Click Enter serials on a line, then paste or scan the serials into the box, one per line, and click Save. Serials that were refused (already used on another order, repeated in your list, and so on) stay in the box with the reason, so you can fix them and save again. To load a list from a file, use Import CSV: the first column is read, a header named serial is skipped, up to 5,000 rows and 1 MB, read in your browser (the file is never uploaded). A file with no serials in it leaves the box as it was. Review the serials, then Save. Under the box, each saved serial can be marked returned or removed.
 
 == Changelog ==
 

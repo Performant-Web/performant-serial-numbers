@@ -38,6 +38,7 @@ final class Plugin {
 		// The routes need WooCommerce's order functions (SPEC §9).
 		if ( class_exists( 'WooCommerce' ) ) {
 			Rest\SerialsController::register();
+			Order\SerialsBox::register();
 		}
 
 		/**

@@ -39,6 +39,7 @@ final class Plugin {
 		if ( class_exists( 'WooCommerce' ) ) {
 			Rest\SerialsController::register();
 			Order\SerialsBox::register();
+			Order\EntryPanel::register();
 		}
 
 		/**

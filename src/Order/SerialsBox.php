@@ -109,7 +109,7 @@ final class SerialsBox {
 			$text = sprintf( __( '%1$d of %2$d entered: %3$d unit(s) refunded, mark which serial came back', 'performant-serial-numbers' ), $entered, $expected, $entered - $expected );
 		}
 
-		echo '<tr><td>' . esc_html( $line['name'] ) . '</td><td>' . esc_html( $line['sku'] ) . '</td><td>' . esc_html( $text );
+		echo '<tr><td>' . esc_html( $line['name'] ) . '</td><td>' . esc_html( $line['sku'] ) . '</td><td><span class="perfserial-count" data-item-id="' . esc_attr( (string) $line['item_id'] ) . '">' . esc_html( $text ) . '</span>';
 		if ( ! $line['accepts_new'] ) {
 			echo '<br><em>' . esc_html__( 'Product deleted: no new serials', 'performant-serial-numbers' ) . '</em>';
 		}

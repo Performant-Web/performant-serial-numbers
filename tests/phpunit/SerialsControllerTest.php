@@ -176,6 +176,21 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $list['pages'] );
 	}
 
+	public function test_page_past_the_end_answers_the_last_page(): void {
+		list( , $item ) = $this->order( 26 );
+		$this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'P', 26 ) ) );
+		$data = $this->call( 'GET', "/items/$item/serials", array( 'page' => 3 ) )->get_data();
+		$this->assertSame( 2, $data['page'] );
+		$this->assertCount( 1, $data['serials'] );
+	}
+
+	public function test_page_past_the_end_of_an_empty_line_answers_page_one(): void {
+		list( , $item ) = $this->order( 2 );
+		$data           = $this->call( 'GET', "/items/$item/serials", array( 'page' => 2 ) )->get_data();
+		$this->assertSame( 1, $data['page'] );
+		$this->assertSame( array(), $data['serials'] );
+	}
+
 	public function test_two_hundred_serials_use_at_most_six_queries(): void {
 		list( , $item ) = $this->order( 200 );
 		$seen           = 0;

@@ -26,6 +26,13 @@ class UniquenessTest extends WP_UnitTestCase {
 	 */
 	private $repo;
 
+	/**
+	 * The query filter this test added, removed in tear_down so it cannot leak into the next test.
+	 *
+	 * @var callable|null
+	 */
+	private $query_hook = null;
+
 	public function set_up() {
 		parent::set_up();
 		RealTables::on( $this );
@@ -34,8 +41,22 @@ class UniquenessTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		if ( null !== $this->query_hook ) {
+			remove_filter( 'query', $this->query_hook );
+			$this->query_hook = null;
+		}
 		RealTables::clean_site();
 		parent::tear_down();
+	}
+
+	/**
+	 * Add a 'query' filter for this test only.
+	 *
+	 * @param callable $callback Receives and returns the SQL.
+	 */
+	private function hook_query( callable $callback ): void {
+		$this->query_hook = $callback;
+		add_filter( 'query', $callback );
 	}
 
 	public function test_a_shipped_key_on_another_order_is_refused_with_that_order() {
@@ -104,8 +125,7 @@ class UniquenessTest extends WP_UnitTestCase {
 	public function test_a_row_inserted_between_the_select_and_the_insert_is_a_duplicate() {
 		$fired = false;
 		$repo  = $this->repo;
-		add_filter(
-			'query',
+		$this->hook_query(
 			static function ( $sql ) use ( &$fired, $repo ) {
 				if ( ! $fired && 0 === strpos( $sql, 'INSERT INTO ' . Table::name() ) ) {
 					$fired = true;
@@ -118,5 +138,57 @@ class UniquenessTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'OTHER' ), array_column( $result['stored'], 'serial' ) );
 		$this->assertSame( 'duplicate', $result['refused'][0]['reason'] );
 		$this->assertSame( 300, $result['refused'][0]['order_id'] );
+	}
+
+	/**
+	 * A clash that the re-check cannot see: the statement itself fails on the unique key on both attempts.
+	 * A visible clashing row would be re-checked and refused as 'duplicate', so the test makes the INSERT
+	 * carry the same row twice and leaves nothing behind (the whole statement is rolled back).
+	 */
+	public function test_a_clash_on_both_attempts_gives_busy_and_stores_nothing() {
+		$this->hook_query(
+			static function ( $sql ) {
+				if ( 0 !== strpos( $sql, 'INSERT INTO ' . Table::name() ) ) {
+					return $sql;
+				}
+				$row = "('BUSY','BUSY','BUSY',10,0,0,'shipped','2000-01-01 00:00:00','2000-01-01 00:00:00')";
+				return 'INSERT INTO ' . Table::name()
+					. ' (serial, serial_key, active_key, product_id, order_id, order_item_id, status, created_gmt, status_gmt) VALUES '
+					. $row . ',' . $row;
+			}
+		);
+		$stored_before = did_action( 'perfserial_stored' );
+
+		$result = $this->repo->insert_for_line( 10, 100, 1000, array( 'BUSY-1', 'BUSY-2' ), 5 );
+
+		$this->assertSame( array(), $result['stored'] );
+		$this->assertSame( array( 'busy', 'busy' ), array_column( $result['refused'], 'reason' ) );
+		$this->assertSame( array( 'BUSY-1', 'BUSY-2' ), array_column( $result['refused'], 'serial' ) );
+		global $wpdb;
+		$this->assertSame( '0', $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Table::name() ) );
+		$this->assertSame( $stored_before, did_action( 'perfserial_stored' ) );
+	}
+
+	/**
+	 * A failure that is not a duplicate key: the rows are refused as 'db_error', nothing is stored, nothing throws.
+	 */
+	public function test_a_failing_insert_gives_db_error_and_stores_nothing() {
+		$this->hook_query(
+			static function ( $sql ) {
+				if ( 0 !== strpos( $sql, 'INSERT INTO ' . Table::name() ) ) {
+					return $sql;
+				}
+				return 'INSERT INTO ' . Table::name() . ' (no_such_column) VALUES (1)';
+			}
+		);
+		$stored_before = did_action( 'perfserial_stored' );
+
+		$result = $this->repo->insert_for_line( 10, 100, 1000, array( 'DBERR-1' ), 5 );
+
+		$this->assertSame( array(), $result['stored'] );
+		$this->assertSame( array( 'db_error' ), array_column( $result['refused'], 'reason' ) );
+		global $wpdb;
+		$this->assertSame( '0', $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Table::name() ) );
+		$this->assertSame( $stored_before, did_action( 'perfserial_stored' ) );
 	}
 }

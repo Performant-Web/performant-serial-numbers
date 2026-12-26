@@ -105,6 +105,56 @@ final class Repository {
 	}
 
 	/**
+	 * Search by exact key, or begins-with from 3 characters (F5): exact matches first, then by key, then id.
+	 *
+	 * @param string $term   What the owner typed.
+	 * @param string $status '', 'shipped' or 'returned'; anything else counts as ''.
+	 * @param int    $page   1-based page.
+	 * @return array{key: string, prefix: bool, rows: array<int,array<string,mixed>>, total: int}
+	 */
+	public function search( string $term, string $status = '', int $page = 1 ): array {
+		global $wpdb;
+		$table  = Table::name();
+		$key    = Key::of( $term );
+		$prefix = mb_strlen( $key ) >= 3;
+		$out    = array(
+			'key'    => $key,
+			'prefix' => $prefix,
+			'rows'   => array(),
+			'total'  => 0,
+		);
+		if ( '' === $key ) {
+			return $out;
+		}
+
+		$where = $prefix ? 'serial_key LIKE %s' : 'serial_key = %s';
+		$args  = array( $prefix ? $wpdb->esc_like( $key ) . '%' : $key );
+		if ( in_array( $status, array( 'shipped', 'returned' ), true ) ) {
+			$where .= ' AND status = %s';
+			$args[] = $status;
+		}
+
+		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $args ) );
+		if ( null === $total ) {
+			return $out;
+		}
+		$offset = max( 0, $page - 1 ) * self::PER_PAGE;
+		$rows   = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE {$where} ORDER BY ( serial_key = %s ) DESC, serial_key ASC, id ASC LIMIT %d OFFSET %d",
+				array_merge( $args, array( $key, self::PER_PAGE, $offset ) )
+			),
+			ARRAY_A
+		);
+		if ( ! is_array( $rows ) ) {
+			return $out;
+		}
+		$out['rows']  = $rows;
+		$out['total'] = (int) $total;
+		return $out;
+	}
+
+	/**
 	 * Shipped serials per line of an order, in one query.
 	 *
 	 * @param int $order_id The order.

@@ -48,6 +48,12 @@ abstract class WC_Abstract_Order extends WC_Data {
 	public function get_type() {}
 
 	/**
+	 * @param string $context View or edit.
+	 * @return WC_DateTime|null
+	 */
+	public function get_date_created( $context = 'view' ) {}
+
+	/**
 	 * @param string|string[] $types Item types.
 	 * @return WC_Order_Item[]
 	 */
@@ -59,6 +65,8 @@ abstract class WC_Abstract_Order extends WC_Data {
 	 */
 	public function get_qty_refunded_for_item( $item_id, $item_type = 'line_item' ) {}
 }
+
+class WC_DateTime extends DateTime {}
 
 class WC_Order extends WC_Abstract_Order {
 

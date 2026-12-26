@@ -155,6 +155,36 @@ final class Repository {
 	}
 
 	/**
+	 * Rows with this comparison key, newest first, for the perfserial_lookup filter (F8). Any status.
+	 *
+	 * @param string $key        The key (Key::of()), never empty.
+	 * @param int    $product_id The product, or 0 for any.
+	 * @param int    $limit      The most rows to return.
+	 * @return list<array<string,mixed>>
+	 */
+	public function find_by_key( string $key, int $product_id, int $limit ): array {
+		global $wpdb;
+		$table = Table::name();
+		$args  = array( $key );
+		$where = 'serial_key = %s';
+		if ( $product_id > 0 ) {
+			$where .= ' AND product_id = %d';
+			$args[] = $product_id;
+		}
+		$args[] = $limit;
+		/**
+		 * The matching rows, or null when the query fails.
+		 *
+		 * @var list<array<string,mixed>>|null $rows
+		 */
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( "SELECT id, serial, product_id, order_id, status, created_gmt FROM {$table} WHERE {$where} ORDER BY created_gmt DESC, id DESC LIMIT %d", $args ),
+			ARRAY_A
+		);
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
 	 * Shipped serials per line of an order, in one query.
 	 *
 	 * @param int $order_id The order.

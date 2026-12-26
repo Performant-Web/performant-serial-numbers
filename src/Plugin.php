@@ -35,6 +35,9 @@ final class Plugin {
 		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 20 );
 		add_action( 'wp_uninitialize_site', array( Lifecycle::class, 'uninitialize_site' ) );
 
+		// Other plugins look serials up through this filter; it stays on without WooCommerce (SPEC F8).
+		Lookup\Filter::register();
+
 		// The routes need WooCommerce's order functions (SPEC §9).
 		if ( class_exists( 'WooCommerce' ) ) {
 			Rest\SerialsController::register();

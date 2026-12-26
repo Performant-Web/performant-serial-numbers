@@ -26,6 +26,8 @@ use WP_UnitTestCase;
  */
 class StatusTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	/**
 	 * Remove every order: the table DDL these tests run commits, so an order would outlive its test.
 	 */
@@ -53,6 +55,7 @@ class StatusTest extends WP_UnitTestCase {
 		$_POST = array();
 		remove_all_filters( 'perfserial_row_cap' );
 		remove_all_filters( 'wp_redirect' );
+		$this->restore_order_storage();
 		$this->remove_orders();
 		RealTables::clean_site();
 		parent::tear_down();
@@ -166,7 +169,14 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'row_cap', $result['refused'][0]['reason'] );
 	}
 
-	public function test_short_line_is_amber_links_the_order_and_clears_when_filled(): void {
+	/**
+	 * A completed order with a short line is amber, links the order and clears when filled.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_short_line_is_amber_links_the_order_and_clears_when_filled( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = new WC_Product_Simple();
 		$product->set_name( 'Widget' );
 		$product->save();
@@ -181,6 +191,7 @@ class StatusTest extends WP_UnitTestCase {
 		$order->set_status( 'completed' );
 		$order->set_date_completed( time() - 5 * DAY_IN_SECONDS );
 		$order->save();
+		$this->track_order( $order );
 		$item_id = (int) array_keys( $order->get_items() )[0];
 
 		$repo = new Repository();
@@ -194,6 +205,62 @@ class StatusTest extends WP_UnitTestCase {
 		$repo->insert_for_line( $product->get_id(), $order->get_id(), $item_id, array( 'S-TWO', 'S-THREE' ), 2 );
 		$this->assertFalse( get_transient( Header::TRANSIENT ) );
 		$this->assertStringContainsString( 'notice-success', $this->html() );
+	}
+
+	public function test_row_cap_refuses_a_save_through_the_rest_route(): void {
+		ShopRoles::grant();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's hook.
+		$product = new WC_Product_Simple();
+		$product->set_name( 'Widget' );
+		$product->save();
+		$order = new WC_Order();
+		$item  = new WC_Order_Item_Product();
+		$item->set_product( $product );
+		$item->set_quantity( 3 );
+		$order->add_item( $item );
+		$order->save();
+		$this->track_order( $order );
+		$item_id = (int) array_keys( $order->get_items() )[0];
+
+		$this->insert( 'AAA111' );
+		$count = $this->row_count();
+		add_filter( 'perfserial_row_cap', fn() => $count );
+
+		$request = new \WP_REST_Request( 'POST', '/performant-serial/v1/items/' . $item_id . '/serials' );
+		$request->set_header( 'content-type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'serials' => array( 'NEW-1', 'NEW-2' ) ) ) );
+		$response = rest_do_request( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'NEW-1', 'NEW-2' ), array_column( $data['refused'], 'serial' ) );
+		$this->assertSame( array( 'row_cap', 'row_cap' ), array_column( $data['refused'], 'reason' ) );
+		$this->assertSame( $count, $this->row_count() );
+	}
+
+	private function row_count(): int {
+		global $wpdb;
+		$name = Table::name();
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$name}" );
+	}
+
+	public function test_repair_refuses_a_shop_manager_without_manage_woocommerce(): void {
+		update_option( Lifecycle::VERSION_OPTION, '0.0.1' );
+		$user = self::factory()->user->create( array( 'role' => 'shop_manager' ) );
+		$user = new \WP_User( $user );
+		$user->remove_cap( 'manage_woocommerce' );
+		$user->add_cap( 'manage_woocommerce', false );
+		wp_set_current_user( $user->ID );
+		$this->assertFalse( user_can( $user, 'manage_woocommerce' ) );
+		$_REQUEST['_wpnonce'] = wp_create_nonce( Header::ACTION );
+		try {
+			( new Header( new Repository() ) )->handle_repair();
+			$this->fail( 'Expected a refusal.' );
+		} catch ( \WPDieException $e ) {
+			$this->assertSame( 403, $this->die_status( $e ) );
+		}
+		$this->assertSame( '0.0.1', get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
 	public function test_healthy_install_is_green_with_totals(): void {

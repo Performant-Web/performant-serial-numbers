@@ -82,6 +82,12 @@ class WC_Order extends WC_Abstract_Order {
 	 * @return string
 	 */
 	public function get_edit_order_url() {}
+
+	/**
+	 * @param string $context View or edit.
+	 * @return string
+	 */
+	public function get_billing_email( $context = 'view' ) {}
 }
 
 /**
@@ -113,3 +119,14 @@ function wc_get_product( $the_product = false ) {}
  * @return string|null
  */
 function wc_format_datetime( $date, $format = '' ) {}
+
+/**
+ * @param array<string,mixed> $args Query arguments.
+ * @return array<int,mixed>|object
+ */
+function wc_get_orders( $args ) {}
+
+/**
+ * @return array<string,string>
+ */
+function wc_get_order_statuses() {}

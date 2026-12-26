@@ -314,6 +314,46 @@ final class Repository {
 	}
 
 	/**
+	 * Every row of these orders, by order then id, in one query (F7).
+	 *
+	 * @param int[] $order_ids The orders.
+	 * @return list<array<string,mixed>>
+	 */
+	public function find_by_orders( array $order_ids ): array {
+		global $wpdb;
+		$ids = $this->ids( $order_ids );
+		if ( ! $ids ) {
+			return array();
+		}
+		$table = Table::name();
+		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		/**
+		 * The rows, or null when the query fails.
+		 *
+		 * @var list<array<string,mixed>>|null $rows
+		 */
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE order_id IN ({$in}) ORDER BY order_id ASC, id ASC", $ids ), ARRAY_A );
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Detach every row of these orders in one statement; the rows stay (F7, §6.5).
+	 *
+	 * @param int[] $order_ids The orders.
+	 * @return int Rows changed (0 on a database error).
+	 */
+	public function unlink_orders( array $order_ids ): int {
+		global $wpdb;
+		$ids = $this->ids( $order_ids );
+		if ( ! $ids ) {
+			return 0;
+		}
+		$table = Table::name();
+		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		return (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET order_id = NULL, order_item_id = NULL WHERE order_id IN ({$in})", $ids ) );
+	}
+
+	/**
 	 * The owner's Remove (F4): the only delete outside uninstall.
 	 *
 	 * @param int $id Row id.
@@ -504,6 +544,16 @@ final class Repository {
 		global $wpdb;
 		$table = Table::name();
 		return null !== $wpdb->get_var( "SELECT 1 FROM {$table} LIMIT 1" );
+	}
+
+	/**
+	 * Positive, unique integer ids.
+	 *
+	 * @param int[] $ids Ids.
+	 * @return list<int>
+	 */
+	private function ids( array $ids ): array {
+		return array_values( array_unique( array_filter( array_map( 'intval', $ids ), static fn( int $id ): bool => $id > 0 ) ) );
 	}
 
 	/**

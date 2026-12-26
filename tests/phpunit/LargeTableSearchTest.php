@@ -89,19 +89,38 @@ class LargeTableSearchTest extends WP_UnitTestCase {
 	 * @param array<int,string> $seen Queries on our table.
 	 */
 	private function assert_indexed( array $seen ): void {
+		$this->assertSame( array(), $this->unindexed( $seen ) );
+	}
+
+	/**
+	 * SELECTs on our table whose plan scans the table or has no key.
+	 *
+	 * @param array<int,string> $seen Queries on our table.
+	 * @return list<string>
+	 */
+	private function unindexed( array $seen ): array {
 		global $wpdb;
+		$bad = array();
 		foreach ( $seen as $sql ) {
 			if ( 0 !== stripos( ltrim( $sql ), 'SELECT' ) ) {
 				continue;
 			}
 			foreach ( $wpdb->get_results( 'EXPLAIN ' . $sql, ARRAY_A ) as $plan ) {
-				if ( Table::name() !== $plan['table'] ) {
-					continue;
+				if ( Table::name() === $plan['table'] && ( 'ALL' === $plan['type'] || empty( $plan['key'] ) ) ) {
+					$bad[] = $sql;
 				}
-				$this->assertNotSame( 'ALL', $plan['type'], $sql );
-				$this->assertNotEmpty( $plan['key'], $sql );
 			}
 		}
+		return $bad;
+	}
+
+	/**
+	 * The plan check must be able to fail. The serial column has no index, so a filter on it scans.
+	 * (status has an index, status_key, so a filter on status would pass and prove nothing.)
+	 */
+	public function test_plan_check_detects_a_scan(): void {
+		$sql = 'SELECT id FROM ' . Table::name() . " WHERE serial = 'x'";
+		$this->assertSame( array( $sql ), $this->unindexed( array( $sql ) ) );
 	}
 
 	public function test_search_queries_use_an_index(): void {

@@ -198,8 +198,11 @@ final class SerialsController {
 		$data  = $this->repo->find_by_line( $item_id, $page );
 		$pages = (int) ceil( $data['total'] / Repository::PER_PAGE );
 		// After the last serial of the last page is removed, answer the new last page, not an empty one.
-		if ( $page > $pages ) {
-			$page = max( 1, $pages );
+		// An empty line has one empty page, which is always in range: no second read for it (SPEC §10).
+		if ( 0 === $pages ) {
+			$page = 1;
+		} elseif ( $page > $pages ) {
+			$page = $pages;
 			$data = $this->repo->find_by_line( $item_id, $page );
 		}
 		return rest_ensure_response(

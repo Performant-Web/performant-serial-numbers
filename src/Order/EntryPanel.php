@@ -7,6 +7,8 @@
 
 namespace Performant\SerialNumbers\Order;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
+
 /**
  * Enqueues the panel's assets. The panel itself is built in the browser from the box's buttons.
  */
@@ -27,13 +29,14 @@ final class EntryPanel {
 	 * @param string $screen_id       The current screen id.
 	 * @param string $order_screen_id The order screen id for this store.
 	 * @param string $action          The request's action, or '' when none.
+	 * @param bool   $hpos            Whether WooCommerce's authoritative store is HPOS.
 	 */
-	public static function is_order_edit( string $screen_id, string $order_screen_id, string $action ): bool {
+	public static function is_order_edit( string $screen_id, string $order_screen_id, string $action, bool $hpos ): bool {
 		if ( $screen_id !== $order_screen_id ) {
 			return false;
 		}
 		// HPOS uses one screen for the orders list and the edit screen; only the action tells them apart.
-		if ( 'woocommerce_page_wc-orders' !== $order_screen_id ) {
+		if ( ! $hpos ) {
 			return true;
 		}
 		return in_array( $action, array( 'edit', 'new' ), true );
@@ -50,7 +53,9 @@ final class EntryPanel {
 		// Read-only: the action only picks which screen this is; nothing is changed by it.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
-		if ( ! self::is_order_edit( $screen->id, wc_get_page_screen_id( 'shop-order' ), $action ) ) {
+		// WooCommerce's own answer, as SearchScreen and Diagnostics ask it: no screen id is hard-coded here.
+		$hpos = class_exists( OrderUtil::class ) && OrderUtil::custom_orders_table_usage_is_enabled();
+		if ( ! self::is_order_edit( $screen->id, wc_get_page_screen_id( 'shop-order' ), $action, $hpos ) ) {
 			return;
 		}
 

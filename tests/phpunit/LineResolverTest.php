@@ -7,6 +7,7 @@
 
 namespace Performant\SerialNumbers\Tests;
 
+use Performant\SerialNumbers\Lifecycle;
 use Performant\SerialNumbers\Order\LineResolver;
 use WC_Product_Simple;
 use WC_Product_Variable;
@@ -22,6 +23,15 @@ use WP_UnitTestCase;
  */
 class LineResolverTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
+	/**
+	 * Orders and products to remove in tear_down.
+	 *
+	 * @var array<int, \WC_Data>
+	 */
+	private array $made = array();
+
 	public function set_up() {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Order' ) ) {
@@ -30,6 +40,19 @@ class LineResolverTest extends WP_UnitTestCase {
 		// These tests have no serials table; refunds here must not reach the returns watcher.
 		remove_all_actions( 'woocommerce_order_refunded' );
 		remove_all_actions( 'woocommerce_order_status_refunded' );
+		RealTables::on( $this );
+		Lifecycle::activate( false );
+	}
+
+	public function tear_down() {
+		// Creating the HPOS tables commits, so remove what the test made before the storage is restored.
+		foreach ( $this->made as $object ) {
+			$object->delete( true );
+		}
+		$this->made = array();
+		$this->restore_order_storage();
+		RealTables::clean_site();
+		parent::tear_down();
 	}
 
 	private function simple_product(): WC_Product_Simple {
@@ -37,6 +60,7 @@ class LineResolverTest extends WP_UnitTestCase {
 		$product->set_name( 'Widget' );
 		$product->set_regular_price( '10' );
 		$product->save();
+		$this->made[] = $product;
 		return $product;
 	}
 
@@ -57,6 +81,7 @@ class LineResolverTest extends WP_UnitTestCase {
 		}
 		$order->calculate_totals();
 		$order->save();
+		$this->made[] = $order;
 		return $order;
 	}
 
@@ -88,7 +113,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		return (int) array_key_first( $items );
 	}
 
-	public function test_simple_line_has_quantity_and_product_id(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_simple_line_has_quantity_and_product_id( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$order   = $this->order( array( array( $product, 20 ) ) );
 
@@ -101,7 +133,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertTrue( $lines[0]['accepts_new'] );
 	}
 
-	public function test_variation_line_uses_the_variation_id(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_variation_line_uses_the_variation_id( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$variable = new WC_Product_Variable();
 		$variable->set_name( 'Variable' );
 		$variable->save();
@@ -116,7 +155,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertSame( $variation->get_id(), $lines[0]['product_id'] );
 	}
 
-	public function test_virtual_fee_and_shipping_lines_are_absent(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_virtual_fee_and_shipping_lines_are_absent( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$virtual = $this->simple_product();
 		$virtual->set_virtual( true );
 		$virtual->save();
@@ -128,7 +174,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertSame( array(), ( new LineResolver() )->lines( $order ) );
 	}
 
-	public function test_refunds_reduce_expected(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_refunds_reduce_expected( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$order   = $this->order( array( array( $product, 3 ) ) );
 		$item_id = $this->first_item_id( $order );
@@ -142,7 +195,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertSame( 0, ( new LineResolver() )->lines( $order )[0]['expected'] );
 	}
 
-	public function test_filter_can_drop_and_add_lines(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_filter_can_drop_and_add_lines( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$virtual = $this->simple_product();
 		$virtual->set_virtual( true );
@@ -163,7 +223,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertCount( 2, $lines );
 	}
 
-	public function test_deleted_product_line_accepts_no_new_serials(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_deleted_product_line_accepts_no_new_serials( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$order   = $this->order( array( array( $product, 2 ) ) );
 		wp_delete_post( $product->get_id(), true );
@@ -177,7 +244,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $lines[0]['expected'] );
 	}
 
-	public function test_refund_object_and_unknown_item_give_nothing(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_refund_object_and_unknown_item_give_nothing( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$order   = $this->order( array( array( $product, 3 ) ) );
 		$refund  = $this->refund( $order, $this->first_item_id( $order ), 1 );
@@ -188,7 +262,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertNull( $resolver->line( 999999 ) );
 	}
 
-	public function test_line_returns_the_row_with_order_id(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_line_returns_the_row_with_order_id( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$product = $this->simple_product();
 		$order   = $this->order( array( array( $product, 4 ) ) );
 		$item_id = $this->first_item_id( $order );
@@ -200,7 +281,14 @@ class LineResolverTest extends WP_UnitTestCase {
 		$this->assertSame( 4, $line['expected'] );
 	}
 
-	public function test_line_is_null_for_an_untracked_line(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_line_is_null_for_an_untracked_line( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$virtual = $this->simple_product();
 		$virtual->set_virtual( true );
 		$virtual->save();

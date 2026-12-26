@@ -21,6 +21,8 @@ use WP_UnitTestCase;
  */
 class LookupFilterTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	/**
 	 * The repository under test.
 	 *
@@ -50,6 +52,7 @@ class LookupFilterTest extends WP_UnitTestCase {
 		foreach ( $this->made as $order ) {
 			$order->delete( true );
 		}
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -79,7 +82,14 @@ class LookupFilterTest extends WP_UnitTestCase {
 		return apply_filters( 'perfserial_lookup', null, $serial, $product_id );
 	}
 
-	public function test_shipped_serial_returns_one_match_with_order_and_date(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_shipped_serial_returns_one_match_with_order_and_date( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$order = $this->order();
 		$this->repo->insert_for_line( 10, $order->get_id(), 1000, array( 'AB1234' ), 1000 );
 
@@ -128,7 +138,14 @@ class LookupFilterTest extends WP_UnitTestCase {
 		$this->assertSame( range( 34, 15 ), array_column( $result, 'product_id' ) );
 	}
 
-	public function test_unlinked_row_has_null_order_fields(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_unlinked_row_has_null_order_fields( string $mode ): void {
+		$this->use_order_storage( $mode );
 		$order = $this->order();
 		$this->repo->insert_for_line( 10, $order->get_id(), 1000, array( 'UNL123' ), 1000 );
 		$this->repo->unlink_order( $order->get_id() );

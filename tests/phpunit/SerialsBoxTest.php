@@ -21,6 +21,8 @@ use WP_UnitTestCase;
  */
 class SerialsBoxTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	public function set_up() {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Order' ) ) {
@@ -31,6 +33,7 @@ class SerialsBoxTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -61,6 +64,7 @@ class SerialsBoxTest extends WP_UnitTestCase {
 		$order->add_item( $item );
 		$order->calculate_totals();
 		$order->save();
+		$this->track_order( $order );
 		$ids = array_keys( $order->get_items() );
 		return array( $order, (int) $ids[0] );
 	}
@@ -72,15 +76,17 @@ class SerialsBoxTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both ways the screen hands the order over.
+	 * Both ways the screen hands the order over, under each order storage.
 	 *
-	 * @return array<string, array{0:bool}>
+	 * @return array<string, array{0:bool,1:string}>
 	 */
 	public static function screens(): array {
-		return array(
-			'hpos'   => array( true ),
-			'legacy' => array( false ),
-		);
+		$cases = array();
+		foreach ( array_keys( self::storage_modes() ) as $mode ) {
+			$cases[ "order object, $mode storage" ] = array( true, $mode );
+			$cases[ "post object, $mode storage" ]  = array( false, $mode );
+		}
+		return $cases;
 	}
 
 	private function given( WC_Order $order, bool $hpos ) {
@@ -88,12 +94,14 @@ class SerialsBoxTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs on both screens.
+	 * Runs on both screens and every storage.
 	 *
 	 * @dataProvider screens
-	 * @param bool $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param bool   $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param string $mode Order storage.
 	 */
-	public function test_tracked_line_shows_count_and_button( bool $hpos ) {
+	public function test_tracked_line_shows_count_and_button( bool $hpos, string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $item ) = $this->order( 20 );
 		$html                 = $this->html( $this->given( $order, $hpos ) );
 		$this->assertStringContainsString( '0 of 20 entered', $html );
@@ -102,12 +110,14 @@ class SerialsBoxTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs on both screens.
+	 * Runs on both screens and every storage.
 	 *
 	 * @dataProvider screens
-	 * @param bool $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param bool   $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param string $mode Order storage.
 	 */
-	public function test_virtual_line_not_listed( bool $hpos ) {
+	public function test_virtual_line_not_listed( bool $hpos, string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order ) = $this->order( 2, true );
 		$html          = $this->html( $this->given( $order, $hpos ) );
 		$this->assertStringContainsString( 'No lines on this order need serial numbers.', $html );
@@ -115,21 +125,31 @@ class SerialsBoxTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Runs on both screens.
+	 * Runs on both screens and every storage.
 	 *
 	 * @dataProvider screens
-	 * @param bool $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param bool   $hpos Whether the screen hands over an order (HPOS) or a post.
+	 * @param string $mode Order storage.
 	 */
-	public function test_auto_draft_says_save_first( bool $hpos ) {
+	public function test_auto_draft_says_save_first( bool $hpos, string $mode ) {
+		$this->use_order_storage( $mode );
 		$order = new WC_Order();
 		$order->set_status( 'auto-draft' );
 		$order->save();
+		$this->track_order( $order );
 		$html = $this->html( $this->given( $order, $hpos ) );
 		$this->assertStringContainsString( 'Save the order first to enter serial numbers.', $html );
 		$this->assertStringNotContainsString( 'Enter serials', $html );
 	}
 
-	public function test_partial_refund_shows_count() {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_partial_refund_shows_count( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $item ) = $this->order( 3 );
 		( new Repository() )->insert_for_line( 1, $order->get_id(), $item, array( 'A', 'B', 'C' ), 10 );
 		$refund = wc_create_refund(
@@ -149,13 +169,20 @@ class SerialsBoxTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '3 of 2 entered: 1 unit(s) refunded, mark which serial came back', $html );
 	}
 
-	public function test_deleted_product_with_serials_listed_without_button() {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_deleted_product_with_serials_listed_without_button( string $mode ) {
+		$this->use_order_storage( $mode );
 		$product = $this->product();
 		$product->set_name( 'Gone' );
 		$product->save();
 		list( $order, $item ) = $this->order( 1, false, $product );
 		( new Repository() )->insert_for_line( $product->get_id(), $order->get_id(), $item, array( 'A' ), 10 );
-		$product->delete( true );
+		wp_delete_post( $product->get_id(), true );
 		$html = $this->html( wc_get_order( $order->get_id() ) );
 		$this->assertStringContainsString( '1 of 1 entered', $html );
 		$this->assertStringContainsString( 'Product deleted: no new serials', $html );

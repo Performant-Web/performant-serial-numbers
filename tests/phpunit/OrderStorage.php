@@ -24,6 +24,13 @@ trait OrderStorage {
 	private ?array $saved_storage = null;
 
 	/**
+	 * Orders made by the test, removed in restore_order_storage().
+	 *
+	 * @var array<int, \WC_Order>
+	 */
+	private array $storage_orders = array();
+
+	/**
 	 * The modes: HPOS authoritative, the legacy posts store, and HPOS with compatibility sync on.
 	 *
 	 * @return array<string, array{0:string}>
@@ -58,6 +65,7 @@ trait OrderStorage {
 		}
 		$this->assertTrue( $synchronizer->check_orders_table_exists(), 'The HPOS tables exist.' );
 
+		$this->clear_stale_order_rows();
 		$this->set_storage_options(
 			array(
 				'woocommerce_custom_orders_table_enabled' => 'legacy' === $mode ? 'no' : 'yes',
@@ -67,9 +75,35 @@ trait OrderStorage {
 	}
 
 	/**
-	 * Put the options back; call from tear_down.
+	 * Remove order rows that earlier tests committed. With HPOS authoritative WooCommerce refuses to delete a
+	 * post whose id is also a row in the orders table, so a stale row can make a later product undeletable.
+	 * This runs inside the test's transaction, so it is rolled back with the test.
+	 */
+	private function clear_stale_order_rows(): void {
+		global $wpdb;
+		foreach ( array( 'wc_orders_meta', 'wc_order_addresses', 'wc_order_operational_data', 'wc_orders' ) as $table ) {
+			$wpdb->query( "DELETE FROM {$wpdb->prefix}{$table}" ); // phpcs:ignore WordPress.DB -- Test setup on WooCommerce's own tables.
+		}
+	}
+
+	/**
+	 * Remember an order so tear_down removes it: creating the order tables commits, so the test's
+	 * rollback no longer removes it.
+	 *
+	 * @param \WC_Order $order A saved order.
+	 */
+	protected function track_order( \WC_Order $order ): void {
+		$this->storage_orders[] = $order;
+	}
+
+	/**
+	 * Remove tracked orders, then put the options back; call from tear_down, before RealTables::clean_site().
 	 */
 	protected function restore_order_storage(): void {
+		foreach ( $this->storage_orders as $order ) {
+			$order->delete( true );
+		}
+		$this->storage_orders = array();
 		if ( null === $this->saved_storage ) {
 			return;
 		}

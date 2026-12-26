@@ -20,6 +20,8 @@ use WP_UnitTestCase;
  */
 class RoutePermissionsTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	/**
 	 * Fixture id.
 	 *
@@ -49,6 +51,13 @@ class RoutePermissionsTest extends WP_UnitTestCase {
 		ShopRoles::grant();
 		RealTables::on( $this );
 		Lifecycle::activate( false );
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's hook.
+	}
+
+	/**
+	 * The order, line and serial the routes act on, made in the storage the test chose.
+	 */
+	private function make_fixture(): void {
 		$product = new WC_Product_Simple();
 		$product->set_name( 'Widget' );
 		$product->save();
@@ -58,15 +67,16 @@ class RoutePermissionsTest extends WP_UnitTestCase {
 		$line->set_quantity( 5 );
 		$order->add_item( $line );
 		$order->save();
+		$this->track_order( $order );
 		$ids            = array_keys( $order->get_items() );
 		$this->item     = (int) $ids[0];
 		$this->order_id = $order->get_id();
 		$stored         = ( new Repository() )->insert_for_line( $product->get_id(), $this->order_id, $this->item, array( 'P1' ), 5 );
 		$this->serial   = $stored['stored'][0]['id'];
-		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core's hook.
 	}
 
 	public function tear_down() {
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -101,19 +111,43 @@ class RoutePermissionsTest extends WP_UnitTestCase {
 		$this->assertSame( 1, ( new Repository() )->find_by_line( $this->item, 1 )['total'] );
 	}
 
-	public function test_logged_out_is_401(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_logged_out_is_401( string $mode ): void {
+		$this->use_order_storage( $mode );
+		$this->make_fixture();
 		wp_set_current_user( 0 );
 		$this->assert_refused( 401 );
 	}
 
-	public function test_editor_and_customer_are_403(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_editor_and_customer_are_403( string $mode ): void {
+		$this->use_order_storage( $mode );
+		$this->make_fixture();
 		foreach ( array( 'editor', 'customer' ) as $role ) {
 			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 			$this->assert_refused( 403 );
 		}
 	}
 
-	public function test_manager_denied_one_order_gets_403(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_manager_denied_one_order_gets_403( string $mode ): void {
+		$this->use_order_storage( $mode );
+		$this->make_fixture();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
 		$order_id = $this->order_id;
 		add_filter(

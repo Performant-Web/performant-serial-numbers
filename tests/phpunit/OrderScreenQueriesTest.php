@@ -22,6 +22,8 @@ use WP_UnitTestCase;
  */
 class OrderScreenQueriesTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	public function set_up() {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Order' ) ) {
@@ -32,29 +34,34 @@ class OrderScreenQueriesTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
 
 	/**
-	 * Serial counts to render with.
+	 * Serial counts to render with, under each order storage.
 	 *
-	 * @return array<string, array{0:int}>
+	 * @return array<string, array{0:int,1:string}>
 	 */
 	public static function sizes(): array {
-		return array(
-			'none' => array( 0 ),
-			'200'  => array( 200 ),
-		);
+		$cases = array();
+		foreach ( array_keys( self::storage_modes() ) as $mode ) {
+			$cases[ "none, $mode storage" ] = array( 0, $mode );
+			$cases[ "200, $mode storage" ]  = array( 200, $mode );
+		}
+		return $cases;
 	}
 
 	/**
 	 * Renders within the query budget.
 	 *
 	 * @dataProvider sizes
-	 * @param int $count Serials on the line.
+	 * @param int    $count Serials on the line.
+	 * @param string $mode  Order storage.
 	 */
-	public function test_box_budget( int $count ) {
+	public function test_box_budget( int $count, string $mode ) {
+		$this->use_order_storage( $mode );
 		global $wpdb;
 		$product = new WC_Product_Simple();
 		$product->set_name( 'Widget' );
@@ -65,6 +72,7 @@ class OrderScreenQueriesTest extends WP_UnitTestCase {
 		$item->set_quantity( 200 );
 		$order->add_item( $item );
 		$order->save();
+		$this->track_order( $order );
 		$ids     = array_keys( $order->get_items() );
 		$item_id = (int) $ids[0];
 		if ( $count ) {

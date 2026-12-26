@@ -214,7 +214,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
 
 - **Components** (18, one job each; CORE C1–C14 excluded):
   1. `Serial\Table`: schema, creation and repair through C12.
-  2. `Serial\Repository`: insert in batches, find by line, count by order, search, status change, unlink, delete; all SQL prepared, only our table.
+  2. `Serial\Repository`: insert in batches, find by line, count by order, search, status change, unlink, delete; all SQL prepared, only our table. `Serial\Finder` (its helper) holds the reads.
   3. `Serial\Key`: the serial-key rule and the serial's own validation.
   4. `Entry\Parser`: splits a paste into serials, drops blanks, flags repeats within the list (PHP; the same rule is in the script for the CSV read).
   5. `Order\SerialsBox`: the box on the order edit screen (HPOS and legacy), counts per line.

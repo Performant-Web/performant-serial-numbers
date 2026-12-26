@@ -12,6 +12,7 @@ namespace Performant\SerialNumbers\Rest;
 use Performant\SerialNumbers\Serial\Repository;
 use WC_Abstract_Order;
 use WC_Order;
+use WP_Error;
 
 /**
  * Turns a Repository refusal into the answer's entry. Orders load once per request.
@@ -109,5 +110,55 @@ final class Refusals {
 			return null;
 		}
 		return $order->get_edit_order_url();
+	}
+
+	/**
+	 * Null when the user can edit shop orders; otherwise the 401 or 403.
+	 *
+	 * @return WP_Error|null
+	 */
+	public static function deny_unless_manager(): ?WP_Error {
+		return current_user_can( 'edit_shop_orders' ) ? null : self::forbidden();
+	}
+
+	/**
+	 * The 401 (logged out) or 403 error.
+	 */
+	public static function forbidden(): WP_Error {
+		return new WP_Error( 'rest_forbidden', __( 'Sorry, you are not allowed to do that.', 'performant-serial-numbers' ), array( 'status' => rest_authorization_required_code() ) );
+	}
+
+	/**
+	 * The 404.
+	 */
+	public static function not_found(): WP_Error {
+		return new WP_Error( 'perfserial_not_found', __( 'Not found.', 'performant-serial-numbers' ), array( 'status' => 404 ) );
+	}
+
+	/**
+	 * The error for a refused status change.
+	 *
+	 * @param array<string,mixed> $refusal From Repository::set_status().
+	 * @return WP_Error
+	 */
+	public static function status_error( array $refusal ): WP_Error {
+		switch ( $refusal['reason'] ) {
+			case 'duplicate':
+				$refusals = new self();
+				$data     = array( 'status' => 409 );
+				if ( ! empty( $refusal['order_id'] ) ) {
+					$data['order_id'] = (int) $refusal['order_id'];
+					$url              = $refusals->order_url( (int) $refusal['order_id'] );
+					if ( null !== $url ) {
+						$data['order_url'] = $url;
+					}
+				}
+				$message = $refusals->describe( $refusal, 0 )['message'];
+				return new WP_Error( 'perfserial_duplicate', $message, $data );
+			case 'not_found':
+				return self::not_found();
+			default:
+				return new WP_Error( 'perfserial_db_error', __( 'The change could not be saved. Try again.', 'performant-serial-numbers' ), array( 'status' => 500 ) );
+		}
 	}
 }

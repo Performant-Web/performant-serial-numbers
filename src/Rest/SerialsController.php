@@ -12,7 +12,6 @@ namespace Performant\SerialNumbers\Rest;
 use Performant\SerialNumbers\Entry\Parser;
 use Performant\SerialNumbers\Order\LineResolver;
 use Performant\SerialNumbers\Serial\Repository;
-use WC_Abstract_Order;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -20,7 +19,7 @@ use WP_REST_Server;
 
 /**
  * Four routes under performant-serial/v1, all behind edit_shop_orders and the per-order check. Errors are
- * WP_Error with a code and data.status.
+ * WP_Error with a code and data.status; Refusals builds the shared ones.
  */
 final class SerialsController {
 
@@ -69,74 +68,84 @@ final class SerialsController {
 	}
 
 	/**
-	 * Register the four routes.
+	 * Register the four routes, in two groups: the item's serials and one serial.
 	 */
 	public function register_routes(): void {
 		// The plugin loads before WooCommerce, so this is the first point where we can ask.
 		if ( ! function_exists( 'wc_get_order' ) ) {
 			return;
 		}
+		register_rest_route( self::NAMESPACE, '/items/(?P<item_id>\d+)/serials', $this->item_routes() );
+		register_rest_route( self::NAMESPACE, '/serials/(?P<id>\d+)', $this->serial_routes() );
+	}
+
+	/**
+	 * The GET and POST routes for an order item's serials.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function item_routes(): array {
 		$item = array(
 			'item_id' => array(
 				'type'              => 'integer',
 				'sanitize_callback' => 'absint',
 			),
 		);
-		register_rest_route(
-			self::NAMESPACE,
-			'/items/(?P<item_id>\d+)/serials',
+		return array(
 			array(
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'list_serials' ),
-					'permission_callback' => array( $this, 'can_use_item' ),
-					'args'                => $item + array(
-						'page' => array(
-							'type'              => 'integer',
-							'default'           => 1,
-							'minimum'           => 1,
-							'sanitize_callback' => 'absint',
-						),
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'list_serials' ),
+				'permission_callback' => array( $this, 'can_use_item' ),
+				'args'                => $item + array(
+					'page' => array(
+						'type'              => 'integer',
+						'default'           => 1,
+						'minimum'           => 1,
+						'sanitize_callback' => 'absint',
 					),
 				),
-				array(
-					'methods'             => WP_REST_Server::CREATABLE,
-					'callback'            => array( $this, 'save_serials' ),
-					'permission_callback' => array( $this, 'can_use_item' ),
-					'args'                => $item + array(
-						'serials' => array(
-							'type'     => 'array',
-							'required' => true,
-							'minItems' => 1,
-							'maxItems' => self::MAX_PER_REQUEST,
-							'items'    => array( 'type' => 'string' ),
-						),
+			),
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'save_serials' ),
+				'permission_callback' => array( $this, 'can_use_item' ),
+				'args'                => $item + array(
+					'serials' => array(
+						'type'     => 'array',
+						'required' => true,
+						'minItems' => 1,
+						'maxItems' => self::MAX_PER_REQUEST,
+						'items'    => array( 'type' => 'string' ),
 					),
 				),
-			)
+			),
 		);
-		register_rest_route(
-			self::NAMESPACE,
-			'/serials/(?P<id>\d+)',
+	}
+
+	/**
+	 * The PATCH and DELETE routes for one serial.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function serial_routes(): array {
+		return array(
 			array(
-				array(
-					'methods'             => 'PATCH',
-					'callback'            => array( $this, 'set_status' ),
-					'permission_callback' => array( $this, 'can_use_serial' ),
-					'args'                => array(
-						'status' => array(
-							'type'     => 'string',
-							'required' => true,
-							'enum'     => array( 'shipped', 'returned' ),
-						),
+				'methods'             => 'PATCH',
+				'callback'            => array( $this, 'set_status' ),
+				'permission_callback' => array( $this, 'can_use_serial' ),
+				'args'                => array(
+					'status' => array(
+						'type'     => 'string',
+						'required' => true,
+						'enum'     => array( 'shipped', 'returned' ),
 					),
 				),
-				array(
-					'methods'             => WP_REST_Server::DELETABLE,
-					'callback'            => array( $this, 'delete_serial' ),
-					'permission_callback' => array( $this, 'can_use_serial' ),
-				),
-			)
+			),
+			array(
+				'methods'             => WP_REST_Server::DELETABLE,
+				'callback'            => array( $this, 'delete_serial' ),
+				'permission_callback' => array( $this, 'can_use_serial' ),
+			),
 		);
 	}
 
@@ -147,13 +156,13 @@ final class SerialsController {
 	 * @return true|WP_Error
 	 */
 	public function can_use_item( WP_REST_Request $request ) {
-		$denied = $this->deny_unless_manager();
+		$denied = Refusals::deny_unless_manager();
 		if ( null !== $denied ) {
 			return $denied;
 		}
 		$order_id = (int) wc_get_order_id_by_order_item_id( (int) $request['item_id'] );
 		// An unknown item passes here and gets its 404 from the callback.
-		return $this->may_edit_order( $order_id ) ? true : $this->forbidden();
+		return $this->may_edit_order( $order_id ) ? true : Refusals::forbidden();
 	}
 
 	/**
@@ -163,13 +172,13 @@ final class SerialsController {
 	 * @return true|WP_Error
 	 */
 	public function can_use_serial( WP_REST_Request $request ) {
-		$denied = $this->deny_unless_manager();
+		$denied = Refusals::deny_unless_manager();
 		if ( null !== $denied ) {
 			return $denied;
 		}
 		$row      = $this->repo->get( (int) $request['id'] );
 		$order_id = null === $row ? 0 : (int) $row['order_id'];
-		return $this->may_edit_order( $order_id ) ? true : $this->forbidden();
+		return $this->may_edit_order( $order_id ) ? true : Refusals::forbidden();
 	}
 
 	/**
@@ -250,11 +259,11 @@ final class SerialsController {
 	public function set_status( WP_REST_Request $request ) {
 		$id = (int) $request['id'];
 		if ( null === $this->repo->get( $id ) ) {
-			return $this->not_found();
+			return Refusals::not_found();
 		}
 		$done = $this->repo->set_status( $id, (string) $request['status'] );
 		if ( true !== $done ) {
-			return $this->status_error( $done );
+			return Refusals::status_error( $done );
 		}
 		$row = (array) $this->repo->get( $id );
 		return rest_ensure_response( array_merge( $this->present( $row ), $this->totals( $row ) ) );
@@ -269,10 +278,10 @@ final class SerialsController {
 	public function delete_serial( WP_REST_Request $request ) {
 		$row = $this->repo->get( (int) $request['id'] );
 		if ( null === $row ) {
-			return $this->not_found();
+			return Refusals::not_found();
 		}
 		if ( ! $this->repo->delete( (int) $row['id'] ) ) {
-			return $this->not_found();
+			return Refusals::not_found();
 		}
 		return rest_ensure_response( array_merge( array( 'deleted' => true ), $this->totals( $row ) ) );
 	}
@@ -314,32 +323,6 @@ final class SerialsController {
 	}
 
 	/**
-	 * The error for a refused status change.
-	 *
-	 * @param array<string,mixed> $refusal From Repository::set_status().
-	 * @return WP_Error
-	 */
-	private function status_error( array $refusal ): WP_Error {
-		switch ( $refusal['reason'] ) {
-			case 'duplicate':
-				$data = array( 'status' => 409 );
-				if ( ! empty( $refusal['order_id'] ) ) {
-					$data['order_id'] = (int) $refusal['order_id'];
-					$url              = $this->refusals->order_url( (int) $refusal['order_id'] );
-					if ( null !== $url ) {
-						$data['order_url'] = $url;
-					}
-				}
-				$message = $this->refusals->describe( $refusal, 0 )['message'];
-				return new WP_Error( 'perfserial_duplicate', $message, $data );
-			case 'not_found':
-				return $this->not_found();
-			default:
-				return new WP_Error( 'perfserial_db_error', __( 'The change could not be saved. Try again.', 'performant-serial-numbers' ), array( 'status' => 500 ) );
-		}
-	}
-
-	/**
 	 * The item's order and line, or the 404.
 	 *
 	 * @param int $item_id The order item id.
@@ -349,7 +332,7 @@ final class SerialsController {
 		$order_id = (int) wc_get_order_id_by_order_item_id( $item_id );
 		$order    = $order_id > 0 ? $this->refusals->order( $order_id ) : null;
 		if ( null === $order || 'shop_order' !== $order->get_type() ) {
-			return $this->not_found();
+			return Refusals::not_found();
 		}
 		$line = $this->lines->line( $item_id );
 		if ( null === $line ) {
@@ -371,28 +354,5 @@ final class SerialsController {
 	 */
 	private function may_edit_order( int $order_id ): bool {
 		return $order_id <= 0 || current_user_can( 'edit_shop_order', $order_id );
-	}
-
-	/**
-	 * Null when the user can edit shop orders; otherwise the 401 or 403.
-	 *
-	 * @return WP_Error|null
-	 */
-	private function deny_unless_manager(): ?WP_Error {
-		return current_user_can( 'edit_shop_orders' ) ? null : $this->forbidden();
-	}
-
-	/**
-	 * The 401 (logged out) or 403 error.
-	 */
-	private function forbidden(): WP_Error {
-		return new WP_Error( 'rest_forbidden', __( 'Sorry, you are not allowed to do that.', 'performant-serial-numbers' ), array( 'status' => rest_authorization_required_code() ) );
-	}
-
-	/**
-	 * The 404.
-	 */
-	private function not_found(): WP_Error {
-		return new WP_Error( 'perfserial_not_found', __( 'Not found.', 'performant-serial-numbers' ), array( 'status' => 404 ) );
 	}
 }

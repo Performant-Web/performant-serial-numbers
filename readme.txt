@@ -24,3 +24,4 @@ Open an order and find the Serial numbers box. Click Enter serials on a line, th
 * The entry panel on the order screen: paste, scan or import a CSV of serials, see what was refused, mark returned or remove.
 * The serials table, created on activation (on every site of a network, and on new sites), removed on uninstall unless "keep data" is on.
 * The `perfserial_lookup` filter: other plugins look a serial up by its key and get its matches (serial, product, order and order date, status). No customer data is returned.
+* WooCommerce → Serial Numbers: search by a serial or its first 3 characters, filter by status, and a switch to keep the data when the plugin is deleted.

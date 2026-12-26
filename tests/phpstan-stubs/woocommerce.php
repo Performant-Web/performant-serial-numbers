@@ -34,6 +34,9 @@ class WC_Order_Item_Product extends WC_Order_Item {
 
 class WC_Product extends WC_Data {
 	/** @param string $context */
+	public function get_name( $context = 'view' ) {}
+
+	/** @param string $context */
 	public function get_sku( $context = 'view' ) {}
 
 	/** @return bool */
@@ -98,3 +101,15 @@ function wc_get_order( $the_order = false ) {}
  * @return string
  */
 function wc_get_page_screen_id( $page ) {}
+
+/**
+ * @param int $the_product Product id.
+ * @return WC_Product|false|null
+ */
+function wc_get_product( $the_product = false ) {}
+
+/**
+ * @param mixed $date A WC_DateTime or null.
+ * @return string|null
+ */
+function wc_format_datetime( $date, $format = '' ) {}

@@ -45,6 +45,7 @@ final class Plugin {
 			Order\EntryPanel::register();
 			Order\ReturnsWatcher::register();
 			Order\DeletionWatcher::register();
+			Admin\SearchScreen::register();
 		}
 
 		/**

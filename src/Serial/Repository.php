@@ -498,6 +498,15 @@ final class Repository {
 	}
 
 	/**
+	 * Whether the table holds any row at all (one indexed read), for the screen's empty state.
+	 */
+	public function has_rows(): bool {
+		global $wpdb;
+		$table = Table::name();
+		return null !== $wpdb->get_var( "SELECT 1 FROM {$table} LIMIT 1" );
+	}
+
+	/**
 	 * Count every row, for the cap.
 	 */
 	private function count_rows(): int {

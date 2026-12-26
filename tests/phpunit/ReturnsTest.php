@@ -18,9 +18,11 @@ use WC_Product_Simple;
 use WP_UnitTestCase;
 
 /**
- * Covers the order hooks, on the site's order storage.
+ * Covers the order hooks, under each order storage.
  */
 class ReturnsTest extends WP_UnitTestCase {
+
+	use OrderStorage;
 
 	/**
 	 * The serials table.
@@ -48,6 +50,7 @@ class ReturnsTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		// Dropping the table commits the transaction, so remove what this test made first.
+		$this->restore_order_storage();
 		foreach ( $this->made as $object ) {
 			$object->delete( true );
 		}
@@ -77,7 +80,7 @@ class ReturnsTest extends WP_UnitTestCase {
 		$order->calculate_totals();
 		$order->set_status( 'processing' );
 		$order->save();
-		$this->made[] = $order;
+		$this->track_order( $order );
 		return array( $order, array_map( 'intval', array_keys( $order->get_items() ) ) );
 	}
 
@@ -103,8 +106,12 @@ class ReturnsTest extends WP_UnitTestCase {
 
 	/**
 	 * Cancelled or refunded: one UPDATE, no row lost.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_cancel_and_refund_status_mark_all_in_one_update() {
+	public function test_cancel_and_refund_status_mark_all_in_one_update( string $mode ) {
+		$this->use_order_storage( $mode );
 		foreach ( array( 'cancelled', 'refunded' ) as $status ) {
 			list( $order, $items ) = $this->order( array( 200 ) );
 			$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 200, $status ), 300 );
@@ -129,8 +136,12 @@ class ReturnsTest extends WP_UnitTestCase {
 
 	/**
 	 * A partial refund changes nothing; a full line refund marks that line only.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_line_refunds() {
+	public function test_line_refunds( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 3, 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 3, 'A' ), 10 );
 		$this->repo->insert_for_line( 2, $order->get_id(), $items[1], $this->serials( 2, 'B' ), 10 );
@@ -143,6 +154,103 @@ class ReturnsTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $this->status_count( 'returned', $items[0] ) );
 		$this->assertSame( 2, $this->status_count( 'shipped', $items[1] ) );
 		$this->assertSame( $before, $this->rows() );
+	}
+
+	/**
+	 * Counts how often each hook fires, with a spy after the watcher's own handlers (priority 99).
+	 *
+	 * @param string[] $hooks Hook names.
+	 * @return \ArrayObject<string,int>
+	 */
+	private function spy( array $hooks ): \ArrayObject {
+		$counts = new \ArrayObject();
+		foreach ( $hooks as $hook ) {
+			$counts[ $hook ] = 0;
+			add_action(
+				$hook,
+				function () use ( $counts, $hook ) {
+					++$counts[ $hook ];
+				},
+				99
+			);
+		}
+		return $counts;
+	}
+
+	/**
+	 * Each change fires each watched hook once, and still writes with one UPDATE.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_each_hook_fires_once_per_change( string $mode ) {
+		$this->use_order_storage( $mode );
+		$hooks = array( 'woocommerce_order_status_cancelled', 'woocommerce_order_status_refunded', 'woocommerce_order_refunded' );
+		$zero  = array_fill_keys( $hooks, 0 );
+
+		// Cancel.
+		list( $order, $items ) = $this->order( array( 2 ) );
+		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2, 'C' ), 10 );
+		$counts = $this->spy( $hooks );
+		$order->set_status( 'cancelled' );
+		$order->save();
+		$this->assertSame( array_merge( $zero, array( 'woocommerce_order_status_cancelled' => 1 ) ), $counts->getArrayCopy(), 'cancel' );
+
+		// Partial refund, then a full refund of one line of two.
+		list( $order, $items ) = $this->order( array( 3, 2 ) );
+		$counts                = $this->spy( $hooks );
+		$this->refund( $order, $items[0], 1 );
+		$this->assertSame( array_merge( $zero, array( 'woocommerce_order_refunded' => 1 ) ), $counts->getArrayCopy(), 'partial refund' );
+		$this->remove_spies( $hooks );
+
+		$counts = $this->spy( $hooks );
+		$this->refund( $order, $items[0], 2 );
+		$this->assertSame( array_merge( $zero, array( 'woocommerce_order_refunded' => 1 ) ), $counts->getArrayCopy(), 'line refund' );
+		$this->remove_spies( $hooks );
+
+		// Full refund of the order.
+		list( $order, $items ) = $this->order( array( 2 ) );
+		$this->repo->insert_for_line( 2, $order->get_id(), $items[0], $this->serials( 2, 'F' ), 10 );
+		$updates = 0;
+		$counter = function ( $sql ) use ( &$updates ) {
+			if ( 0 === stripos( ltrim( $sql ), 'UPDATE ' . Table::name() ) ) {
+				++$updates;
+			}
+			return $sql;
+		};
+		$counts  = $this->spy( $hooks );
+		add_filter( 'query', $counter );
+		$this->refund( $order, $items[0], 2 );
+		remove_filter( 'query', $counter );
+		$this->assertSame( 'refunded', wc_get_order( $order->get_id() )->get_status() );
+		$this->assertSame(
+			array_merge(
+				$zero,
+				array(
+					'woocommerce_order_status_refunded' => 1,
+					'woocommerce_order_refunded'        => 1,
+				)
+			),
+			$counts->getArrayCopy(),
+			'full refund'
+		);
+		$this->assertSame( 2, $this->status_count( 'returned', $items[0] ) );
+		// Two different hooks each fire once and each writes once (order, then line); neither repeats.
+		$this->assertSame( 2, $updates, 'one UPDATE per hook for the full refund' );
+	}
+
+	/**
+	 * Remove the spies added by spy(), so the next change is counted alone.
+	 *
+	 * @param string[] $hooks Hook names.
+	 */
+	private function remove_spies( array $hooks ): void {
+		global $wp_filter;
+		foreach ( $hooks as $hook ) {
+			if ( isset( $wp_filter[ $hook ] ) ) {
+				unset( $wp_filter[ $hook ]->callbacks[99] );
+			}
+		}
 	}
 
 	private function refund( WC_Order $order, int $item, int $qty ): void {
@@ -163,8 +271,12 @@ class ReturnsTest extends WP_UnitTestCase {
 
 	/**
 	 * Setting a cancelled order back keeps the rows returned, and the box says so.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
 	 */
-	public function test_status_set_back_keeps_rows_and_box_notes_it() {
+	public function test_status_set_back_keeps_rows_and_box_notes_it( string $mode ) {
+		$this->use_order_storage( $mode );
 		list( $order, $items ) = $this->order( array( 2 ) );
 		$this->repo->insert_for_line( 1, $order->get_id(), $items[0], $this->serials( 2 ), 10 );
 		$before = $this->rows();

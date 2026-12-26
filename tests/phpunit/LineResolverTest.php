@@ -32,14 +32,24 @@ class LineResolverTest extends WP_UnitTestCase {
 	 */
 	private array $made = array();
 
+	/**
+	 * The refund hooks as found, put back in tear_down so later classes see them.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private array $saved_hooks = array();
+
 	public function set_up() {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Order' ) ) {
 			$this->markTestSkipped( 'WooCommerce is not active.' );
 		}
 		// These tests have no serials table; refunds here must not reach the returns watcher.
-		remove_all_actions( 'woocommerce_order_refunded' );
-		remove_all_actions( 'woocommerce_order_status_refunded' );
+		global $wp_filter;
+		foreach ( array( 'woocommerce_order_refunded', 'woocommerce_order_status_refunded' ) as $hook ) {
+			$this->saved_hooks[ $hook ] = isset( $wp_filter[ $hook ] ) ? clone $wp_filter[ $hook ] : null;
+			remove_all_actions( $hook );
+		}
 		RealTables::on( $this );
 		Lifecycle::activate( false );
 	}
@@ -51,6 +61,15 @@ class LineResolverTest extends WP_UnitTestCase {
 		}
 		$this->made = array();
 		$this->restore_order_storage();
+		global $wp_filter;
+		foreach ( $this->saved_hooks as $hook => $saved ) {
+			if ( null === $saved ) {
+				unset( $wp_filter[ $hook ] );
+			} else {
+				$wp_filter[ $hook ] = $saved; // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- Putting back what set_up removed.
+			}
+		}
+		$this->saved_hooks = array();
 		RealTables::clean_site();
 		parent::tear_down();
 	}

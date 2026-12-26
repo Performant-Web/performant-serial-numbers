@@ -273,6 +273,43 @@ class SerialsControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Page 1 of a line with no serials is in range, so it reads our table as often as a line with one page
+	 * does. The panel asks for every line when it opens, so an extra read per empty line breaks SPEC §10.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_first_page_of_an_empty_line_reads_once( string $mode ): void {
+		$this->use_order_storage( $mode );
+		list( , $empty ) = $this->order( 2 );
+		list( , $one )   = $this->order( 2 );
+		$this->call( 'POST', "/items/$one/serials", array( 'serials' => array( 'E1' ) ) );
+		$one_page = $this->table_reads( "/items/$one/serials" );
+		$empty    = $this->table_reads( "/items/$empty/serials" );
+		$this->assertSame( $one_page, $empty );
+	}
+
+	/**
+	 * Count the queries that touch our table while one GET runs.
+	 *
+	 * @param string $route The route, after the namespace.
+	 * @return int
+	 */
+	private function table_reads( string $route ): int {
+		$seen   = 0;
+		$filter = static function ( $sql ) use ( &$seen ) {
+			if ( false !== strpos( $sql, 'perfserial_serials' ) ) {
+				++$seen;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $filter );
+		$this->call( 'GET', $route, array( 'page' => 1 ) );
+		remove_filter( 'query', $filter );
+		return $seen;
+	}
+
+	/**
 	 * Runs under each order storage.
 	 *
 	 * @dataProvider storage_modes

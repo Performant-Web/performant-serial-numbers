@@ -41,6 +41,7 @@ final class Plugin {
 			Order\SerialsBox::register();
 			Order\EntryPanel::register();
 			Order\ReturnsWatcher::register();
+			Order\DeletionWatcher::register();
 		}
 
 		/**

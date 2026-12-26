@@ -42,6 +42,9 @@ class WC_Product extends WC_Data {
 
 abstract class WC_Abstract_Order extends WC_Data {
 	/** @return string */
+	public function get_status() {}
+
+	/** @return string */
 	public function get_type() {}
 
 	/**
@@ -81,3 +84,9 @@ function wc_get_order_id_by_order_item_id( $item_id ) {}
  * @return WC_Order|WC_Abstract_Order|false
  */
 function wc_get_order( $the_order = false ) {}
+
+/**
+ * @param string $page Page name.
+ * @return string
+ */
+function wc_get_page_screen_id( $page ) {}

@@ -31,6 +31,10 @@ final class Plugin {
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
+		// Multisite: a new site gets its table, a deleted one loses it (SPEC §11).
+		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 20 );
+		add_action( 'wp_uninitialize_site', array( Lifecycle::class, 'uninitialize_site' ) );
+
 		/**
 		 * Fires once the plugin has booted.
 		 */

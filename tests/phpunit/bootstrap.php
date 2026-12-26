@@ -49,3 +49,6 @@ require $perfserial_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+// The schema tests' helper (tests load by *Test.php only).
+require_once __DIR__ . '/RealTables.php';

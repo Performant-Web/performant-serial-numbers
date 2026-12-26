@@ -17,3 +17,4 @@ Performant Serial Numbers is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* The serials table, created on activation (on every site of a network, and on new sites), removed on uninstall unless "keep data" is on.

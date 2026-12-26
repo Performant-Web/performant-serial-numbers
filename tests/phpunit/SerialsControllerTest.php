@@ -21,6 +21,8 @@ use WP_UnitTestCase;
  */
 class SerialsControllerTest extends WP_UnitTestCase {
 
+	use OrderStorage;
+
 	public function set_up() {
 		parent::set_up();
 		if ( ! class_exists( 'WC_Order' ) ) {
@@ -34,6 +36,7 @@ class SerialsControllerTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		$this->restore_order_storage();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -56,6 +59,7 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$item->set_quantity( $qty );
 		$order->add_item( $item );
 		$order->save();
+		$this->track_order( $order );
 		$ids = array_keys( $order->get_items() );
 		return array( $order, (int) $ids[0] );
 	}
@@ -79,7 +83,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		return $out;
 	}
 
-	public function test_twenty_on_a_line_of_twenty(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_twenty_on_a_line_of_twenty( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$res            = $this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'A', 20 ) ) );
 		$data           = $res->get_data();
@@ -89,14 +100,28 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 20, $data['expected'] );
 	}
 
-	public function test_same_serial_twice_is_repeated(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_same_serial_twice_is_repeated( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$data           = $this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'X1', 'x-1' ) ) )->get_data();
 		$this->assertCount( 1, $data['stored'] );
 		$this->assertSame( 'repeated', $data['refused'][0]['reason'] );
 	}
 
-	public function test_over_quantity_names_the_quantity(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_over_quantity_names_the_quantity( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'A', 18 ) ) );
 		$data = $this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'B', 5 ) ) )->get_data();
@@ -106,7 +131,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '(20)', $data['refused'][0]['message'] );
 	}
 
-	public function test_duplicate_on_another_order_names_it(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_duplicate_on_another_order_names_it( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item_a )   = $this->order();
 		list( $b, $item_b ) = $this->order();
 		$this->call( 'POST', "/items/$item_a/serials", array( 'serials' => array( 'SAME' ) ) );
@@ -123,21 +155,42 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'order_url', $data['refused'][0] );
 	}
 
-	public function test_501_serials_is_refused(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_501_serials_is_refused( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$res            = $this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'A', 501 ) ) );
 		$this->assertSame( 400, $res->get_status() );
 		$this->assertSame( 0, ( new Repository() )->find_by_line( $item, 1 )['total'] );
 	}
 
-	public function test_virtual_line_is_closed_and_unknown_item_is_404(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_virtual_line_is_closed_and_unknown_item_is_404( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order( 2, true );
 		$this->assertSame( 409, $this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'A' ) ) )->get_status() );
 		$this->assertSame( 404, $this->call( 'POST', '/items/99999999/serials', array( 'serials' => array( 'A' ) ) )->get_status() );
 		$this->assertSame( 404, $this->call( 'PATCH', '/serials/99999999', array( 'status' => 'returned' ) )->get_status() );
 	}
 
-	public function test_status_changes_and_conflict(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_status_changes_and_conflict( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$id             = $this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'S1' ) ) )->get_data()['stored'][0]['id'];
 		$res            = $this->call( 'PATCH', "/serials/$id", array( 'status' => 'returned' ) );
@@ -148,7 +201,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $res->get_data()['entered'] );
 	}
 
-	public function test_returned_to_shipped_over_another_shipped_is_409(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_returned_to_shipped_over_another_shipped_is_409( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item_a )   = $this->order();
 		list( $b, $item_b ) = $this->order();
 		$id                 = $this->call( 'POST', "/items/$item_a/serials", array( 'serials' => array( 'K1' ) ) )->get_data()['stored'][0]['id'];
@@ -165,7 +225,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( $b->get_id(), $res->as_error()->get_error_data()['order_id'] );
 	}
 
-	public function test_delete_drops_the_count(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_delete_drops_the_count( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$stored         = $this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'D1', 'D2' ) ) )->get_data()['stored'];
 		$data           = $this->call( 'DELETE', '/serials/' . $stored[0]['id'] )->get_data();
@@ -176,7 +243,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $list['pages'] );
 	}
 
-	public function test_page_past_the_end_answers_the_last_page(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_page_past_the_end_answers_the_last_page( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order( 26 );
 		$this->call( 'POST', "/items/$item/serials", array( 'serials' => $this->serials( 'P', 26 ) ) );
 		$data = $this->call( 'GET', "/items/$item/serials", array( 'page' => 3 ) )->get_data();
@@ -184,14 +258,28 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $data['serials'] );
 	}
 
-	public function test_page_past_the_end_of_an_empty_line_answers_page_one(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_page_past_the_end_of_an_empty_line_answers_page_one( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order( 2 );
 		$data           = $this->call( 'GET', "/items/$item/serials", array( 'page' => 2 ) )->get_data();
 		$this->assertSame( 1, $data['page'] );
 		$this->assertSame( array(), $data['serials'] );
 	}
 
-	public function test_two_hundred_serials_use_at_most_six_queries(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_two_hundred_serials_use_at_most_six_queries( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order( 200 );
 		$seen           = 0;
 		$filter         = static function ( $sql ) use ( &$seen ) {
@@ -207,7 +295,14 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 6, $seen );
 	}
 
-	public function test_markup_round_trips_as_text(): void {
+	/**
+	 * Runs under each order storage.
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_markup_round_trips_as_text( string $mode ): void {
+		$this->use_order_storage( $mode );
 		list( , $item ) = $this->order();
 		$xss            = '<img src=x onerror=alert(1)>';
 		$this->call( 'POST', "/items/$item/serials", array( 'serials' => array( $xss ) ) );

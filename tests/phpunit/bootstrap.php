@@ -52,3 +52,6 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
 // The schema tests' helper (tests load by *Test.php only).
 require_once __DIR__ . '/RealTables.php';
+
+// Switches WooCommerce's order storage per test.
+require_once __DIR__ . '/OrderStorage.php';

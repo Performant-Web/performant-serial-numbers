@@ -43,6 +43,9 @@ class StatusTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'WooCommerce is not active.' );
 		}
 		$this->remove_orders();
+		// The short-line count is cached for an hour and outlives the test that filled it; a stale value made
+		// "1 lines" read "3 lines" when another test ran first (random order, #73).
+		delete_transient( Header::TRANSIENT );
 		RealTables::on( $this );
 		Lifecycle::activate( false );
 		ShopRoles::grant();

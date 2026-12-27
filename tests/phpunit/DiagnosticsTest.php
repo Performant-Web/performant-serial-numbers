@@ -26,6 +26,18 @@ use WP_UnitTestCase;
 class DiagnosticsTest extends WP_UnitTestCase {
 
 	/**
+	 * The home URL the install set, read once so the leak test compares against it.
+	 *
+	 * @var string
+	 */
+	private static $install_home = '';
+
+	public static function set_up_before_class() {
+		parent::set_up_before_class();
+		self::$install_home = (string) get_option( 'home' );
+	}
+
+	/**
 	 * Remove every order: the table DDL these tests run commits, so an order would outlive its test.
 	 */
 	private function remove_orders(): void {
@@ -52,7 +64,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$_POST = array();
 		remove_all_filters( 'perfserial_row_cap' );
 		remove_all_filters( 'wp_redirect' );
-		delete_option( 'home' );
+		remove_all_filters( 'pre_option_home' );
 		$this->remove_orders();
 		RealTables::clean_site();
 		parent::tear_down();
@@ -91,14 +103,18 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Theme: ', $text );
 	}
 
+	/**
+	 * The home URL the test's text should show: a filter, not update_option(), so nothing is written to the database.
+	 * ALTER TABLE commits implicitly in MySQL and would keep an option written before it, so the ALTERs run first.
+	 */
 	public function test_text_never_holds_a_serial_an_email_an_order_or_a_home_path(): void {
 		global $wpdb;
-		update_option( 'home', 'https://example.org/shop/path' );
 		// Start order ids at 900000 so the id cannot be mistaken for a version, a count or a setting in the text.
 		$wpdb->query( "ALTER TABLE {$wpdb->posts} AUTO_INCREMENT = 900000" );
 		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->prefix}wc_orders'" ) ) {
 			$wpdb->query( "ALTER TABLE {$wpdb->prefix}wc_orders AUTO_INCREMENT = 900000" );
 		}
+		add_filter( 'pre_option_home', static fn() => 'https://example.org/shop/path' );
 		$order = new WC_Order();
 		$order->set_billing_email( 'a@example.com' );
 		$order->save();
@@ -113,6 +129,14 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/\b' . $order_id . '\b/', $text );
 		$this->assertStringContainsString( 'Home URL: https://example.org', $text );
 		$this->assertStringContainsString( 'Row count: 1', $text );
+	}
+
+	/**
+	 * Runs right after the order-id test (PHPUnit keeps file order). The home URL must be what the install set:
+	 * if an earlier test's write survived its rollback, this fails.
+	 */
+	public function test_home_option_is_still_the_install_value(): void {
+		$this->assertSame( self::$install_home, get_option( 'home' ) );
 	}
 
 	public function test_missing_table_is_listed_as_a_problem_with_its_fix_and_site_health_is_critical(): void {

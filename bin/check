@@ -18,6 +18,10 @@
 #                        are missing, then runs those specs again to prove them
 #                        (visual-baselines.yml runs this and opens the PR; look at
 #                        every changed image before you accept it)
+#   bin/check --large    the 1,000,000-row search test (LargeTableSearchTest with
+#                        PERFSERIAL_LARGE=1, SPEC §10). Prints its LARGE: line;
+#                        fails when that line is missing (the test skipped).
+#                        Not in --gate or --full: the release gate runs it
 #   bin/check --base REF compare against REF instead of origin/main
 #
 # All end with the debug.log check: no notice, warning or deprecation from our
@@ -62,7 +66,7 @@ die() {
 }
 
 usage() {
-	sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -71,6 +75,7 @@ while [ $# -gt 0 ]; do
 	--gate) MODE=gate ;;
 	--full) MODE=full ;;
 	--baselines) MODE=baselines ;;
+	--large) MODE=large ;;
 	--base)
 		[ $# -ge 2 ] || die "--base needs a git ref"
 		BASE=$2
@@ -463,6 +468,23 @@ check_baselines() {
 	if [ "$FAILED" = 0 ]; then check_e2e "${specs[@]}"; fi
 }
 
+# --large: the 1,000,000-row search test, which PHPUnit skips unless
+# PERFSERIAL_LARGE=1 is set in its environment. A skip exits 0, so the LARGE:
+# line it prints (rows, queries, median ms) is what decides the result.
+check_large() {
+	local line first
+	step phpunit-large phpunit-large.log "PERFSERIAL_LARGE=1 vendor/bin/phpunit --colors=never --filter 'LargeTableSearchTest'"
+	line="$(grep -m1 -E '^LARGE: ' "$LOGS/phpunit-large.log" || true)"
+	if [ "$STATUS" != 0 ]; then
+		first="$(grep -m1 -E '^1\) ' "$LOGS/phpunit-large.log" | cut -c4- || true)"
+		report FAIL "PHPUnit large" "${first:-$(tail -n1 "$LOGS/phpunit-large.log")}" "$SECS"
+	elif [ -z "$line" ]; then
+		report FAIL "PHPUnit large" "no LARGE: line printed; the timing test was skipped" "$SECS"
+	else
+		report PASS "PHPUnit large" "${line#LARGE: }" "$SECS"
+	fi
+}
+
 # --- Run -------------------------------------------------------------------------
 
 main() {
@@ -478,6 +500,8 @@ main() {
 
 	if [ "$MODE" = baselines ]; then
 		check_baselines
+	elif [ "$MODE" = large ]; then
+		check_large
 	elif [ "$MODE" = full ] || [ "$MODE" = gate ]; then
 		check_phpcs
 		check_phpstan

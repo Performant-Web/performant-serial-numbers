@@ -87,7 +87,9 @@ class OrderStorageTest extends WP_UnitTestCase {
 		$this->restore_order_storage();
 
 		$this->assertSame( 0, $this->hpos_row_count( $id ), "No wc_orders row left for {$mode}." );
-		// A placeholder post may remain for HPOS; only a real shop_order post counts as a leftover order.
+		// With HPOS authoritative and sync off, WooCommerce keeps a `shop_order_placehold` post for the order id
+		// (DataSynchronizer::PLACEHOLDER_ORDER_POST_TYPE). It reserves the id and is not an order, so it may stay.
+		// Only a real `shop_order` post counts as a leftover.
 		$this->assertNotSame( 'shop_order', get_post_type( $id ), "No shop_order post left for {$mode}." );
 	}
 

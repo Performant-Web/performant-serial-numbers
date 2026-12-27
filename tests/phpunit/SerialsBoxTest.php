@@ -182,6 +182,9 @@ class SerialsBoxTest extends WP_UnitTestCase {
 		$product->save();
 		list( $order, $item ) = $this->order( 1, false, $product );
 		( new Repository() )->insert_for_line( $product->get_id(), $order->get_id(), $item, array( 'A' ), 10 );
+		// wp_delete_post, not $product->delete( true ): WooCommerce's product delete refuses an id that is also a
+		// wc_orders row, which committed rows from earlier tests cause under hpos and sync (#64). This removes the
+		// product post itself, so the box sees a deleted product.
 		wp_delete_post( $product->get_id(), true );
 		$html = $this->html( wc_get_order( $order->get_id() ) );
 		$this->assertStringContainsString( '1 of 1 entered', $html );

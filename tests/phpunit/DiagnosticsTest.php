@@ -169,6 +169,54 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'active_plugins', $section['fields'] );
 	}
 
+	/**
+	 * A plugin cron event must be named in the copied text; a fixed "none" would be false the moment one is added.
+	 */
+	public function test_scheduled_events_line_names_our_cron_event_with_its_next_run(): void {
+		$when = time() + 3600;
+		wp_schedule_single_event( $when, 'perfserial_test_event' );
+		$text = $this->diagnostics()->text();
+		wp_clear_scheduled_hook( 'perfserial_test_event' );
+
+		$this->assertStringContainsString( 'Scheduled events: perfserial_test_event (next run ' . gmdate( 'Y-m-d H:i', $when ) . ' UTC)', $text );
+		$this->assertStringNotContainsString( 'Scheduled events: none', $text );
+	}
+
+	/**
+	 * Another plugin's cron event is not ours to list, so with only that one scheduled the line still says "none".
+	 */
+	public function test_scheduled_events_line_says_none_without_our_cron_events(): void {
+		wp_clear_scheduled_hook( 'perfserial_test_event' );
+		wp_schedule_single_event( time() + 3600, 'some_other_plugin_event' );
+		$text = $this->diagnostics()->text();
+		wp_clear_scheduled_hook( 'some_other_plugin_event' );
+
+		$this->assertStringContainsString( 'Scheduled events: none', $text );
+	}
+
+	/**
+	 * The "Log" line says the plugin keeps no log, which is only true while it has no log option and writes no log file.
+	 */
+	public function test_plugin_keeps_no_log_option_or_log_file(): void {
+		global $wpdb;
+		$this->diagnostics()->text();
+		$log_options = $wpdb->get_col( $wpdb->prepare( 'SELECT option_name FROM ' . $wpdb->options . ' WHERE option_name LIKE %s', $wpdb->esc_like( 'perfserial_' ) . '%log%' ) );
+		$this->assertSame( array(), $log_options, 'A perfserial_ log option would make the "Log" line false.' );
+
+		$src   = dirname( __DIR__, 2 ) . '/src';
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $src ) );
+		foreach ( $files as $file ) {
+			if ( 'php' !== $file->getExtension() ) {
+				continue;
+			}
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads our own source in a test, not a remote URL.
+			$code = (string) file_get_contents( $file->getPathname() );
+			foreach ( array( 'error_log(', 'file_put_contents(', 'fopen(' ) as $writer ) {
+				$this->assertStringNotContainsString( $writer, $code, $file->getFilename() . ' writes a file, so the "Log" line would be false.' );
+			}
+		}
+	}
+
 	public function test_site_health_test_is_registered(): void {
 		SiteHealth::register();
 		$tests = apply_filters( 'site_status_tests', array() );

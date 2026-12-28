@@ -163,7 +163,7 @@ final class Repository {
 		if ( ! $ids ) {
 			return array();
 		}
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare( "SELECT order_item_id, COUNT(*) AS n FROM {$table} WHERE order_id IN ( {$in} ) AND status = 'shipped' GROUP BY order_item_id", $ids ),
@@ -184,7 +184,7 @@ final class Repository {
 	 */
 	public function totals( string $month_start_gmt ): array {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare( "SELECT status, COUNT(*) AS n, SUM( created_gmt >= %s ) AS this_month FROM {$table} GROUP BY status", $month_start_gmt ),
 			ARRAY_A
@@ -224,7 +224,7 @@ final class Repository {
 	 */
 	public function set_status( int $id, string $status ) {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$row   = $this->get( $id );
 		if ( null === $row ) {
 			return array( 'reason' => 'not_found' );
@@ -306,7 +306,7 @@ final class Repository {
 		if ( ! $ids ) {
 			return array();
 		}
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		/**
 		 * The rows, or null when the query fails.
@@ -329,7 +329,7 @@ final class Repository {
 		if ( ! $ids ) {
 			return 0;
 		}
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$in    = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		return (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET order_id = NULL, order_item_id = NULL WHERE order_id IN ({$in})", $ids ) );
 	}
@@ -361,7 +361,7 @@ final class Repository {
 				'refused' => array(),
 			);
 		}
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$keys  = array_values( array_unique( array_column( $candidates, 'key' ) ) );
 		$in    = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
 		$rows  = $wpdb->get_results(
@@ -441,7 +441,7 @@ final class Repository {
 	 */
 	private function insert_rows( int $product_id, int $order_id, int $order_item_id, array $items ) {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$now   = current_time( 'mysql', true );
 		$one   = '(%s,%s,%s,%d,%d,%d,\'shipped\',%s,%s)';
 		$args  = array();
@@ -478,7 +478,7 @@ final class Repository {
 	 */
 	private function other_shipped( array $row ): ?array {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$other = $wpdb->get_row(
 			$wpdb->prepare( "SELECT order_id FROM {$table} WHERE product_id = %d AND active_key = %s AND id <> %d LIMIT 1", (int) $row['product_id'], $row['serial_key'], (int) $row['id'] ),
 			ARRAY_A
@@ -501,7 +501,8 @@ final class Repository {
 	 */
 	private function mark_returned_where( string $column, int $value ) {
 		global $wpdb;
-		$table = Table::name();
+		$table  = esc_sql( Table::name() );
+		$column = esc_sql( $column );
 		return $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'returned', active_key = NULL, status_gmt = %s WHERE {$column} = %d AND status = 'shipped'", current_time( 'mysql', true ), $value ) );
 	}
 
@@ -514,7 +515,8 @@ final class Repository {
 	 */
 	private function unlink_where( string $column, int $value ) {
 		global $wpdb;
-		$table = Table::name();
+		$table  = esc_sql( Table::name() );
+		$column = esc_sql( $column );
 		return $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET order_id = NULL, order_item_id = NULL WHERE {$column} = %d", $value ) );
 	}
 

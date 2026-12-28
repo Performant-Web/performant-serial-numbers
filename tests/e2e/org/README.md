@@ -11,6 +11,7 @@ The shared end-to-end tests every Performant plugin runs. They encode the factor
 | `security.spec.ts` | every entry point of ours refuses anonymous users, subscribers and missing or wrong nonces | present; our two REST routes and two admin-post actions, with their refusals; a new entry point fails the spec until it is added |
 | `autoload.spec.ts` | autoloaded options grow by at most 2 KB from before a first activation to after the main flow | present |
 | `frontend-zero.spec.ts` | no added front-end queries; time recorded, not gated (row 109) | present |
+| `accuracy.spec.ts` | each screen's counts, statuses and product names match their source of truth (QUALITY §9.2): search results, the Order serials box, the status header, Site Health, Diagnostics and the privacy export, against the serials table (WP-CLI) and WooCommerce's order API | present; known state: two orders, three serials, one returned |
 | `textdomain.spec.ts` | no early text-domain loading notices in a non-English locale; our screen's heading translated | with the first screen |
 | `a11y.spec.ts` | axe-core on each of our screens: no serious or critical violations | with the first screen |
 | `admin-visual.spec.ts` | screenshots of our screens, left-to-right and right-to-left | with the first screen |

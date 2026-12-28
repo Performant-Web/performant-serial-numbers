@@ -38,6 +38,17 @@ class DiagnosticsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Runs once, after the last test's rollback, so a home write that survived any test fails the class whatever the order.
+	 * The cache is cleared first so the read goes to the database, the same as a later test's read would.
+	 */
+	public static function tear_down_after_class() {
+		wp_cache_delete( 'home', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		self::assertSame( self::$install_home, get_option( 'home' ), 'A home option write survived a test rollback.' );
+		parent::tear_down_after_class();
+	}
+
+	/**
 	 * Remove every order: the table DDL these tests run commits, so an order would outlive its test.
 	 */
 	private function remove_orders(): void {
@@ -64,7 +75,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$_POST = array();
 		remove_all_filters( 'perfserial_row_cap' );
 		remove_all_filters( 'wp_redirect' );
-		remove_all_filters( 'pre_option_home' );
+		remove_filter( 'pre_option_home', array( self::class, 'example_home' ) );
 		$this->remove_orders();
 		RealTables::clean_site();
 		parent::tear_down();
@@ -104,6 +115,13 @@ class DiagnosticsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The home URL the text test uses. A named callback so tear_down() can remove exactly this filter.
+	 */
+	public static function example_home(): string {
+		return 'https://example.org/shop/path';
+	}
+
+	/**
 	 * The home URL the test's text should show: a filter, not update_option(), so nothing is written to the database.
 	 * ALTER TABLE commits implicitly in MySQL and would keep an option written before it, so the ALTERs run first.
 	 */
@@ -114,7 +132,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		if ( $wpdb->get_var( "SHOW TABLES LIKE '{$wpdb->prefix}wc_orders'" ) ) {
 			$wpdb->query( "ALTER TABLE {$wpdb->prefix}wc_orders AUTO_INCREMENT = 900000" );
 		}
-		add_filter( 'pre_option_home', static fn() => 'https://example.org/shop/path' );
+		add_filter( 'pre_option_home', array( self::class, 'example_home' ) );
 		$order = new WC_Order();
 		$order->set_billing_email( 'a@example.com' );
 		$order->save();

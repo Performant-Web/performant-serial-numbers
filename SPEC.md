@@ -7,7 +7,7 @@
 | Slug | `performant-serial-numbers` (free on WordPress.org when checked 2026-12-25; recheck before submission). Display name on WordPress.org: **Performant Serial Numbers for WooCommerce** (NAMING rule 4) |
 | Status | draft |
 | Category | store-operations |
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-28 |
 | Minimum versions | WordPress 6.8, PHP 8.0, WooCommerce: the current release and the one before it (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-serial-numbers.md` (figures of 2026-12-25) |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -204,7 +204,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
 - Performant Warranty Registration's side (showing "shipped on order #n" to the owner only) is that plugin's change, not this one.
 
 **F9 Status header.** Components: `Status\Header`, `Serial\Table`. Our screen opens with a status header (green, amber, red) from CORE C3.
-- [ ] Given WooCommerce is not active, when the plugin is active, then our screen shows red "WooCommerce is needed" and no order hooks are added; nothing fatal.
+- [ ] Given WooCommerce is not active, when the plugin is active, then Tools → Serial Numbers shows red "WooCommerce is needed" (the WooCommerce screen does not exist then) and no order hooks are added; nothing fatal.
 - [ ] Given the table is missing or the wrong version, when the screen opens, then it is red with the cause and a **Repair** action that runs the migration.
 - [ ] Given the table holds the row cap (1,000,000 by default, `perfserial_row_cap` filter), when a save is tried, then it is refused with that reason and the screen is amber.
 - [ ] Given completed orders in the last 30 days with tracked lines short of serials, when the screen opens, then it is amber and shows how many such lines and orders (a bounded count over at most 500 recent orders through `wc_get_orders`), with a link to the first.
@@ -319,7 +319,7 @@ Edge cases to test: an order with 0 tracked lines; a line with quantity 1,000; a
 
 ## 13. Privacy, security and outside connections
 
-- **External requests: none.** No feature calls any outside service. The readme's "External services" says so. No email is sent.
+- **External requests: none.** No feature calls any outside service, so the readme has no External services section. The "Learn more" links on our screen open a documentation page only when the owner clicks them; no data is sent. No email is sent.
 - **Personal data stored:** none directly. A serial joined to an order id is personal data through that order's customer. Kept until the owner deletes it or uninstalls. Registered with the WordPress exporter and eraser (F7); erasing unlinks and keeps the serial and product. Described in the suggested privacy policy text.
 - **Security:** every route and screen needs `edit_shop_orders` (and `edit_shop_order` for the order in question) and the REST nonce; input is validated by `Serial\Key` and stored with prepared statements; output escaped on every screen. The CSV is read in the browser only and never uploaded. The lookup filter returns no customer field.
 - **Cookies:** none. **Telemetry:** none.

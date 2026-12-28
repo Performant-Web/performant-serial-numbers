@@ -78,7 +78,7 @@ final class Diagnostics {
 			'row_count'              => array( __( 'Row count', 'performant-serial-numbers' ), $table_ok ? (string) $this->row_count() : __( 'not available', 'performant-serial-numbers' ) ),
 			'row_cap'                => array( __( 'Row cap', 'performant-serial-numbers' ), (string) apply_filters( 'perfserial_row_cap', Repository::DEFAULT_ROW_CAP ) ),
 			'keep_data'              => array( __( 'Keep data on uninstall', 'performant-serial-numbers' ), $this->yes_no( '1' === get_option( Lifecycle::KEEP_DATA_OPTION, '0' ) ) ),
-			'scheduled_events'       => array( __( 'Scheduled events', 'performant-serial-numbers' ), __( 'none', 'performant-serial-numbers' ) ),
+			'scheduled_events'       => array( __( 'Scheduled events', 'performant-serial-numbers' ), $this->scheduled_events_text() ),
 			'log'                    => array( __( 'Log', 'performant-serial-numbers' ), __( 'none (the plugin keeps no log)', 'performant-serial-numbers' ) ),
 			'problems'               => array( __( 'Detected problems', 'performant-serial-numbers' ), $this->problems_text() ),
 		);
@@ -120,6 +120,33 @@ final class Diagnostics {
 			$parts[] = $problem['cause'] . ' ' . __( 'Fix:', 'performant-serial-numbers' ) . ' ' . $problem['fix'];
 		}
 		return $parts ? implode( ' | ', $parts ) : __( 'none', 'performant-serial-numbers' );
+	}
+
+	/**
+	 * Our own cron events, each with its next run in UTC, soonest first; "none" when there are none.
+	 * Only hooks prefixed perfserial_ are listed: another plugin's events are not ours to name.
+	 */
+	private function scheduled_events_text(): string {
+		$events = array();
+		foreach ( (array) _get_cron_array() as $time => $hooks ) {
+			foreach ( array_keys( (array) $hooks ) as $hook ) {
+				if ( str_starts_with( (string) $hook, 'perfserial_' ) ) {
+					$events[] = array(
+						'time' => (int) $time,
+						'hook' => (string) $hook,
+					);
+				}
+			}
+		}
+		if ( ! $events ) {
+			return __( 'none', 'performant-serial-numbers' );
+		}
+		usort( $events, static fn( array $a, array $b ) => array( $a['time'], $a['hook'] ) <=> array( $b['time'], $b['hook'] ) );
+		$parts = array_map(
+			static fn( array $event ) => $event['hook'] . ' (next run ' . gmdate( 'Y-m-d H:i', $event['time'] ) . ' UTC)',
+			$events
+		);
+		return implode( ', ', $parts );
 	}
 
 	/**

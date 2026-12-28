@@ -25,7 +25,7 @@ final class Finder {
 	 */
 	public function find_by_line( int $order_item_id, int $page ): array {
 		global $wpdb;
-		$table  = Table::name();
+		$table  = esc_sql( Table::name() );
 		$offset = max( 0, $page - 1 ) * Repository::PER_PAGE;
 		$total  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE order_item_id = %d", $order_item_id ) );
 		$rows   = $wpdb->get_results(
@@ -48,7 +48,7 @@ final class Finder {
 	 */
 	public function search( string $term, string $status = '', int $page = 1 ): array {
 		global $wpdb;
-		$table  = Table::name();
+		$table  = esc_sql( Table::name() );
 		$key    = Key::of( $term );
 		$prefix = mb_strlen( $key ) >= 3;
 		$out    = array(
@@ -98,7 +98,7 @@ final class Finder {
 	 */
 	public function find_by_key( string $key, int $product_id, int $limit ): array {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$args  = array( $key );
 		$where = 'serial_key = %s';
 		if ( $product_id > 0 ) {
@@ -136,7 +136,7 @@ final class Finder {
 	 */
 	public function order_counts( int $order_id ): array {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare( "SELECT order_item_id, status, COUNT(*) AS n FROM {$table} WHERE order_id = %d AND status IN ( 'shipped', 'returned' ) GROUP BY order_item_id, status", $order_id ),
 			ARRAY_A
@@ -163,7 +163,7 @@ final class Finder {
 	 */
 	public function get( int $id ): ?array {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A );
 		return is_array( $row ) ? $row : null;
 	}
@@ -173,7 +173,7 @@ final class Finder {
 	 */
 	public function has_rows(): bool {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		return null !== $wpdb->get_var( "SELECT 1 FROM {$table} LIMIT 1" );
 	}
 
@@ -182,7 +182,7 @@ final class Finder {
 	 */
 	public function count_rows(): int {
 		global $wpdb;
-		$table = Table::name();
+		$table = esc_sql( Table::name() );
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
 	}
 }

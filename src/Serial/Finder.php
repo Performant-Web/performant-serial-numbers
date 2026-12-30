@@ -89,17 +89,149 @@ final class Finder {
 	 * @param string $key    The comparison key.
 	 * @param bool   $prefix Begins-with (true) or exact.
 	 * @param string $status '', 'shipped' or 'returned'.
-	 * @return array{0: string, 1: list<mixed>}
+	 * @return array{0: string, 1: array<int,mixed>}
 	 */
 	private function search_where( string $key, bool $prefix, string $status ): array {
 		global $wpdb;
 		$where = $prefix ? 'serial_key LIKE %s' : 'serial_key = %s';
 		$args  = array( $prefix ? $wpdb->esc_like( $key ) . '%' : $key );
+		return $this->with_status( $where, $args, $status );
+	}
+
+	/**
+	 * Adds the status filter for 'shipped' or 'returned'; any other status matches every row.
+	 *
+	 * @param string           $where  The clause so far.
+	 * @param array<int,mixed> $args   Its arguments.
+	 * @param string           $status The status filter.
+	 * @return array{0: string, 1: array<int,mixed>}
+	 */
+	private function with_status( string $where, array $args, string $status ): array {
 		if ( in_array( $status, array( 'shipped', 'returned' ), true ) ) {
 			$where .= ' AND status = %s';
 			$args[] = $status;
 		}
 		return array( $where, $args );
+	}
+
+	/**
+	 * Range (F11): one product's rows whose key is between two keys, inclusive, 25 a page in key then id order.
+	 * Missing or reversed ends return an error and run no query, so the screen can ask again.
+	 *
+	 * @param int    $product_id The product (stored product or variation id).
+	 * @param string $from       The lower end as typed.
+	 * @param string $to         The upper end as typed.
+	 * @param string $status     '', 'shipped' or 'returned'.
+	 * @param int    $page       1-based page.
+	 * @return array{from_key: string, to_key: string, error: ''|'missing'|'reversed', rows: list<array<string,mixed>>, total: int}
+	 */
+	public function range( int $product_id, string $from, string $to, string $status = '', int $page = 1 ): array {
+		global $wpdb;
+		$bounds = $this->range_bounds( $product_id, $from, $to );
+		if ( '' !== $bounds['error'] ) {
+			return array_merge(
+				$bounds,
+				array(
+					'rows'  => array(),
+					'total' => 0,
+				)
+			);
+		}
+		$table                = esc_sql( Table::name() );
+		list( $where, $args ) = $this->range_where( $bounds['from_key'], $bounds['to_key'], $product_id, $status );
+		$total                = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $args ) );
+		$offset               = max( 0, $page - 1 ) * Repository::PER_PAGE;
+		/**
+		 * The page, or null when the query fails.
+		 *
+		 * @var list<array<string,mixed>>|null $rows
+		 */
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE {$where} ORDER BY serial_key ASC, id ASC LIMIT %d OFFSET %d",
+				array_merge( $args, array( Repository::PER_PAGE, $offset ) )
+			),
+			ARRAY_A
+		);
+		return array_merge(
+			$bounds,
+			array(
+				'rows'  => is_array( $rows ) ? $rows : array(),
+				'total' => $total,
+			)
+		);
+	}
+
+	/**
+	 * The next batch of a range for the CSV export (F11 and F10): keyset after (serial_key, id), no OFFSET.
+	 *
+	 * @param int    $product_id The product.
+	 * @param string $from       The lower end as typed.
+	 * @param string $to         The upper end as typed.
+	 * @param string $status     '', 'shipped' or 'returned'.
+	 * @param string $after_key  Last serial_key already read ('' to start).
+	 * @param int    $after_id   Last id already read.
+	 * @param int    $limit      Batch size.
+	 * @return list<array<string,mixed>>
+	 */
+	public function range_batch( int $product_id, string $from, string $to, string $status, string $after_key, int $after_id, int $limit ): array {
+		global $wpdb;
+		$bounds = $this->range_bounds( $product_id, $from, $to );
+		if ( '' !== $bounds['error'] ) {
+			return array();
+		}
+		$table                = esc_sql( Table::name() );
+		list( $where, $args ) = $this->range_where( $bounds['from_key'], $bounds['to_key'], $product_id, $status );
+		$args                 = array_merge( $args, array( $after_key, $after_key, $after_id, $limit ) );
+		$rows                 = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE {$where} AND ( serial_key > %s OR ( serial_key = %s AND id > %d ) ) ORDER BY serial_key ASC, id ASC LIMIT %d",
+				$args
+			),
+			ARRAY_A
+		);
+		return is_array( $rows ) ? array_values( $rows ) : array();
+	}
+
+	/**
+	 * The comparison keys of a range, and why it cannot run ('missing' or 'reversed', or '' when it can).
+	 *
+	 * @param int    $product_id The product.
+	 * @param string $from       The lower end as typed.
+	 * @param string $to         The upper end as typed.
+	 * @return array{from_key: string, to_key: string, error: ''|'missing'|'reversed'}
+	 */
+	private function range_bounds( int $product_id, string $from, string $to ): array {
+		$from_key = Key::of( $from );
+		$to_key   = Key::of( $to );
+		$error    = '';
+		if ( $product_id <= 0 || '' === $from_key || '' === $to_key ) {
+			$error = 'missing';
+		} elseif ( strcmp( $from_key, $to_key ) > 0 ) {
+			$error = 'reversed';
+		}
+		return array(
+			'from_key' => $from_key,
+			'to_key'   => $to_key,
+			'error'    => $error,
+		);
+	}
+
+	/**
+	 * The WHERE clause and arguments for a range: our key index first (serial_key, product_id).
+	 *
+	 * @param string $from_key   The lower key.
+	 * @param string $to_key     The upper key.
+	 * @param int    $product_id The product.
+	 * @param string $status     '', 'shipped' or 'returned'.
+	 * @return array{0: string, 1: array<int,mixed>}
+	 */
+	private function range_where( string $from_key, string $to_key, int $product_id, string $status ): array {
+		return $this->with_status(
+			'product_id = %d AND serial_key BETWEEN %s AND %s',
+			array( $product_id, $from_key, $to_key ),
+			$status
+		);
 	}
 
 	/**

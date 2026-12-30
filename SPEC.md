@@ -338,7 +338,7 @@ Ceilings are starting points. The developer confirms them on the first measureme
 | P5, F5 | PHPUnit `RepositorySearchTest`; Playwright `search.spec` | exact, begins-with, 3-character rule, `%` literal, `EXPLAIN` uses an index |
 | P6, F7 | PHPUnit `PrivacyTest` | export group, unlink keeps serial, paging, empty case, policy text |
 | F10 (v0.3) | PHPUnit `CsvExportTest` | columns, formula prefix, streaming in batches, 403, no customer data |
-| F11 (v0.3) | PHPUnit `RangeSearchTest` | inclusive ends, from after to, `EXPLAIN` uses the index |
+| F11 (v0.3) | PHPUnit `RangeSearchTest`; `LargeTableSearchTest` (`EXPLAIN`) | inclusive ends, from after to, `EXPLAIN` uses the index |
 | F12 (v0.3) | Playwright `supplier-import.spec`; PHPUnit `SupplierImportTest` | per-row verdicts, refusals as F1, chunks, 403 |
 | F6 | PHPUnit `DeletionTest` (HPOS on and off) | delete order, remove line, trash and restore, deleted product |
 | F8 | PHPUnit `LookupFilterTest` | each F8 criterion; no personal field in the result |

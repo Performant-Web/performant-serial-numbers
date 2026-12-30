@@ -81,6 +81,16 @@ class UniquenessTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $result['stored'] );
 	}
 
+	public function test_a_minus_sign_serial_is_refused_when_the_dash_serial_is_shipped() {
+		$this->repo->insert_for_line( 10, 100, 1000, array( 'AB-1234' ), 5 );
+		$result = $this->repo->insert_for_line( 10, 200, 2000, array( "AB\u{2212}1234" ), 5 );
+		$this->assertSame( array(), $result['stored'] );
+		$this->assertSame( 'duplicate', $result['refused'][0]['reason'] );
+		$this->assertSame( 100, $result['refused'][0]['order_id'] );
+		$other = $this->repo->insert_for_line( 11, 300, 3000, array( "AB\u{2212}1234" ), 5 );
+		$this->assertCount( 1, $other['stored'] );
+	}
+
 	public function test_a_returned_key_can_be_stored_again_and_both_rows_stay() {
 		$first = $this->repo->insert_for_line( 10, 100, 1000, array( 'AB1234' ), 5 );
 		$this->assertTrue( $this->repo->set_status( $first['stored'][0]['id'], 'returned' ) );

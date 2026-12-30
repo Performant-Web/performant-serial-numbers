@@ -126,6 +126,9 @@ class OutputEscapingTest extends WP_UnitTestCase {
 		$html = $this->screen_html( array( 's' => self::TERM ) );
 
 		$this->assertStringContainsString( 'No serial matches', $html );
+		// The box holds the term as an escaped attribute value: the quote cannot close it.
+		$this->assertStringContainsString( 'value="' . esc_attr( self::TERM ) . '"', $html );
+		$this->assertStringNotContainsString( 'value=""><svg', $html );
 		$this->assertNoRawMarkup( $html, array( '<svg', '"><svg' ) );
 	}
 
@@ -163,6 +166,9 @@ class OutputEscapingTest extends WP_UnitTestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Serial numbers', $html );
+		// The name and SKU are printed, escaped: the row is there, so the absence checks below prove something.
+		$this->assertStringContainsString( esc_html( $product->get_name() ), $html );
+		$this->assertStringContainsString( esc_html( $product->get_sku() ), $html );
 		$this->assertNoRawMarkup( $html, array( '<script', '"><b>' ) );
 	}
 }

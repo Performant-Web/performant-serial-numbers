@@ -111,8 +111,9 @@ All of it free.
 **Not doing (v1), and why:**
 - Emailing or showing serials to customers: §6.1; this is not licence delivery.
 - Generating serials, licence keys, activation APIs: a different job (§4).
-- Printing serials on packing slips or invoices, recall by range, import of a supplier's file for many orders at once, export of serials to CSV: later.
-- Entry outside the order screen (a packing app, a phone camera): later.
+- Printing serials on packing slips or invoices: not doing. The slip goes to the customer, which is §6.1.
+- Entry outside the order screen (a packing app, a phone camera): not doing yet; a new surface with no research pain behind it. Revisit after the first users' feedback (ROADMAP Next).
+- Export of serials to CSV, recall by range, import of a supplier's file for many orders at once: **v0.3**, free, in that order (F10, F11, F12). Not built in v0.1.
 - Serials on orders created by other plugins' order types (subscriptions renewals, etc.): only `shop_order` in v0.1.
 - Stock or inventory tracking per serial: a different job.
 
@@ -151,7 +152,7 @@ The panel has a **Import CSV** file field next to the textarea. The file is read
 - [ ] Given a file of more than 5,000 rows or more than 1 MB, or not text, when imported, then nothing is put in the textarea and a message says the limit.
 - [ ] Given a file with no serials (empty, header only, or empty first cells), when imported, then the textarea keeps what was typed in it and a message says no serial numbers were found.
 - [ ] Given quoted cells, a UTF-8 byte-order mark, semicolon separators or Windows line endings, when imported, then serials come out clean.
-- [ ] Given a cell starting with `=`, when imported and saved, then it is stored as text (it never runs anywhere; serials are never exported to a spreadsheet in v0.1).
+- [ ] Given a cell starting with `=`, when imported and saved, then it is stored as text (it never runs anywhere; serials are never exported to a spreadsheet in v0.1; F10 adds export in v0.3 with a formula guard).
 
 **F3 Uniqueness.** Components: `Serial\Key`, `Serial\Repository`, `Serial\Table`.
 A serial key may be `shipped` at most once per product id. A `returned` row does not count, so a returned unit can ship again on a new line; its old row stays as history. The database enforces this with a unique index on (`product_id`, `active_key`), where `active_key` holds the key while the row is `shipped` and is `NULL` when `returned`.
@@ -186,6 +187,33 @@ One submenu: WooCommerce → Serial Numbers. Capability `edit_shop_orders`.
 - [ ] Given an order moved to the trash (not deleted), when that happens, then nothing changes; restoring it shows the serials again.
 - [ ] Given a product deleted, when its serials are searched, then they show "deleted product #id" and stay searchable.
 
+**F10 Export serials to CSV (v0.3, not in v0.1).** Components: `Admin\CsvExport`, `Serial\Repository`.
+A **Download CSV** button on the search screen (F5) exports the rows of the current search and status filter, all pages. Same capability and nonce as the screen.
+- [ ] Given a search and filter, when the user clicks Download CSV, then the file has a header row and one row per match with columns serial, product, SKU, order number, order date, status, status date; the order of F5.
+- [ ] Given a cell whose first character is `=`, `+`, `-` or `@` (also after a tab or carriage return), when exported, then it is prefixed with `'` so a spreadsheet does not run it.
+- [ ] Given 50,000 matching rows, when exported, then the file is streamed in batches of at most 1,000 rows by the index, memory stays flat, and no file is kept on the server.
+- [ ] Given a user without `edit_shop_orders`, or a bad nonce, then the download is refused (403).
+- [ ] Given a deleted product or an unlinked row, then the cells read "deleted product #id" and empty, as on screen.
+- [ ] Given the export, then no customer name, email or address is in it, and nothing is sent off the site.
+
+**F11 Recall by range (v0.3, not in v0.1).** Components: `Admin\SearchScreen`, `Serial\Repository`.
+The search screen gains a **Range** mode: a product and two serials, **from** and **to**. It lists every row of that product whose `serial_key` is between the two keys, so a batch recall finds every order. Uses the (`serial_key`, `product_id`) index (§10).
+- [ ] Given a product with serials `A100` to `A199` on 30 orders, when the user searches from `A120` to `A140`, then every row whose key is between the two keys (inclusive) shows, with its order, 25 per page.
+- [ ] Given `from` after `to`, when searched, then the screen says so and runs no query.
+- [ ] Given a missing product or either end empty, then it asks for them and runs no query.
+- [ ] Given a range, when the results show, then F10 can download the same rows.
+- [ ] Given keys compared as text, then the screen says the range is alphabetical by key (`A9` sorts after `A100`), so the user can pick the ends.
+- [ ] `EXPLAIN` of the range query uses the index.
+
+**F12 Import a supplier's file for many orders (v0.3, not in v0.1).** Components: `Admin\ImportScreen`, `Entry\Parser`, `Rest\SerialsController`.
+A screen under WooCommerce → Serial Numbers reads a CSV with columns order number, SKU, serial in the browser (never uploaded), shows a preview with a verdict per row, and saves the accepted rows through the F1 route in chunks of at most 500.
+- [ ] Given a file with a header row and 300 rows over 40 orders, when read, then the preview lists each row as ready or refused with its reason.
+- [ ] Given an order number that does not exist, or a SKU that is not a tracked line of that order, then the row is refused with that reason.
+- [ ] Given a serial that is a duplicate (F3), over the line's quantity, empty or too long, then the same refusal and wording as F1 apply; the other rows are still saved.
+- [ ] Given a cell starting with `=`, `+`, `-` or `@`, then it is stored as text.
+- [ ] Given the file is saved, then nothing is stored on the server but the serial rows, and the refused rows can be copied back out.
+- [ ] Given a user without `edit_shop_orders`, then the screen and routes are refused.
+
 **F7 Privacy: export, erase, policy text.** Components: `Privacy\Exporter`, `Privacy\Eraser` (through CORE C13).
 A serial joined to an order is personal data through the order's customer. The tools find the person's orders through `wc_get_orders( [ 'billing_email' => $email ] )` and, for a registered customer, by customer id, 20 orders per page.
 - [ ] Given orders for `a@example.com` with serials, when an administrator runs Export Personal Data for that address, then the file has a "Serial numbers" group listing, per row, the serial, product name, order number and status.
@@ -212,7 +240,7 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
 
 ## 9. Design
 
-- **Components** (18, one job each; CORE C1–C14 excluded):
+- **Components** (18 in v0.1, 20 with v0.3's; one job each; CORE C1–C14 excluded):
   1. `Serial\Table`: schema, creation and repair through C12.
   2. `Serial\Repository`: insert in batches, find by line, count by order, search, status change, unlink, delete; all SQL prepared, only our table. `Serial\Finder` (its helper) holds the reads.
   3. `Serial\Key`: the serial-key rule and the serial's own validation.
@@ -231,6 +259,8 @@ Another plugin calls `apply_filters( 'perfserial_lookup', null, string $serial, 
   16. `Compat\WooCommerce`: HPOS and block-checkout compatibility declarations, and the "WooCommerce missing" guard.
   17. `Status\Diagnostics`: the Copy diagnostics text (versions, counts, settings, detected problems; never a serial, order, person, full URL or another plugin's option) and `assets/js/diagnostics.js` (the copy button).
   18. `Status\SiteHealth`: the Site Health → Info section and the table test (`perfserial_table`), on WordPress's own screen.
+  19. `Admin\CsvExport` (v0.3): streams the F10 download.
+  20. `Admin\ImportScreen` (v0.3): the F12 screen and its browser-side CSV read.
 - **Data.** One custom table `{prefix}perfserial_serials`:
   `id` bigint unsigned auto-increment primary key; `serial` varchar(80); `serial_key` varchar(80); `active_key` varchar(80) NULL; `product_id` bigint unsigned; `order_id` bigint unsigned NULL; `order_item_id` bigint unsigned NULL; `status` varchar(20); `created_gmt` datetime; `status_gmt` datetime.
   Indexes: unique (`product_id`, `active_key`) (uniqueness, F3); (`serial_key`, `product_id`) (exact and begins-with search, lookup); (`order_id`, `order_item_id`) (the order screen counts and the line list); (`status`, `serial_key`) (the status filter). Row cap 1,000,000 (filter). No user id, no IP, no customer name or email: the only link to a person is `order_id`.
@@ -266,6 +296,8 @@ No settings screen in v0.1; the only choice is "keep data on uninstall", on our 
 | `src/Order/DeletionWatcher` | F6 | administrator |
 | `src/Rest/SerialsController` | F1, F3, F4 | shop_manager, editor and logged-out (must be refused) |
 | `src/Admin/SearchScreen` | F5 | shop_manager, editor (must be refused) |
+| `src/Admin/CsvExport` (v0.3) | F10, F11 | shop_manager, editor (must be refused) |
+| `src/Admin/ImportScreen` (v0.3) | F12 | shop_manager, editor (must be refused) |
 | `src/Lookup/Filter` | F8 | administrator (through Warranty Registration's screen, or a test) |
 | `src/Privacy/*` | F7 | administrator |
 | `src/Status/Header`, `src/Compat/WooCommerce` | F9 | administrator |
@@ -304,6 +336,9 @@ Ceilings are starting points. The developer confirms them on the first measureme
 | P4, F4 | PHPUnit `ReturnsTest` | cancel, refund full and partial, status back; row count unchanged |
 | P5, F5 | PHPUnit `RepositorySearchTest`; Playwright `search.spec` | exact, begins-with, 3-character rule, `%` literal, `EXPLAIN` uses an index |
 | P6, F7 | PHPUnit `PrivacyTest` | export group, unlink keeps serial, paging, empty case, policy text |
+| F10 (v0.3) | PHPUnit `CsvExportTest` | columns, formula prefix, streaming in batches, 403, no customer data |
+| F11 (v0.3) | PHPUnit `RangeSearchTest` | inclusive ends, from after to, `EXPLAIN` uses the index |
+| F12 (v0.3) | Playwright `supplier-import.spec`; PHPUnit `SupplierImportTest` | per-row verdicts, refusals as F1, chunks, 403 |
 | F6 | PHPUnit `DeletionTest` (HPOS on and off) | delete order, remove line, trash and restore, deleted product |
 | F8 | PHPUnit `LookupFilterTest` | each F8 criterion; no personal field in the result |
 | F9 | PHPUnit `StatusTest`, `LifecycleTest` | WooCommerce missing, repair, cap, short lines |

@@ -31,6 +31,7 @@ final class SearchScreen {
 		$screen = new self( new Repository() );
 		add_action( 'admin_menu', array( $screen, 'add_menu' ) );
 		add_action( 'admin_post_' . self::ACTION, array( $screen, 'handle_keep_data' ) );
+		CsvExport::register();
 	}
 
 	/**
@@ -165,6 +166,7 @@ final class SearchScreen {
 			echo '<p>' . esc_html( sprintf( __( 'No serial matches %s.', 'performant-serial-numbers' ), $result['key'] ) ) . '</p>';
 			return;
 		}
+		echo '<p><a class="button" href="' . esc_url( CsvExport::url( $term, $status ) ) . '">' . esc_html__( 'Download CSV', 'performant-serial-numbers' ) . '</a></p>';
 		$table = new ResultsTable( $result['rows'], $result['total'] );
 		$table->prepare_items();
 		$table->display();

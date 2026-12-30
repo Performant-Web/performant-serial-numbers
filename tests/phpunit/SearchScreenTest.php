@@ -111,6 +111,23 @@ class SearchScreenTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'name="s"', $html );
 	}
 
+	public function test_download_button_only_with_results(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		$this->insert( 'ABC-123', 1, null );
+		$html = $this->html(
+			array(
+				's'      => 'abc',
+				'status' => 'shipped',
+			)
+		);
+		$this->assertStringContainsString( 'Download CSV', $html );
+		$this->assertStringContainsString( 'action=perfserial_export_csv', $html );
+		$this->assertStringContainsString( 'status=shipped', $html );
+		$this->assertStringContainsString( '_wpnonce=', $html );
+		$this->assertStringNotContainsString( 'Download CSV', $this->html() );
+		$this->assertStringNotContainsString( 'Download CSV', $this->html( array( 's' => 'zzz-999' ) ) );
+	}
+
 	public function test_no_match_names_the_key(): void {
 		$this->insert( 'ABC-123', 1, null );
 		$this->assertStringContainsString( 'No serial matches ZZZ999.', $this->html( array( 's' => 'zzz-999' ) ) );

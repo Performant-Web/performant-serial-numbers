@@ -120,6 +120,20 @@ final class Repository {
 	}
 
 	/**
+	 * One batch of the CSV export (see Finder::export_batch()).
+	 *
+	 * @param string $term      What the owner typed.
+	 * @param string $status    Status filter.
+	 * @param string $after_key Last serial_key read.
+	 * @param int    $after_id  Last id read.
+	 * @param int    $limit     Batch size.
+	 * @return list<array<string,mixed>>
+	 */
+	public function export_batch( string $term, string $status, string $after_key, int $after_id, int $limit ): array {
+		return $this->finder->export_batch( $term, $status, $after_key, $after_id, $limit );
+	}
+
+	/**
 	 * Rows with this comparison key, newest first, for the perfserial_lookup filter (F8). Any status.
 	 *
 	 * @param string $key        The key (Key::of()), never empty.

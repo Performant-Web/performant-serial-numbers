@@ -70,7 +70,16 @@ final class SearchScreen {
 		$range  = isset( $_GET['mode'] ) && 'range' === $_GET['mode'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-		echo '<div class="wrap"><h1>' . esc_html__( 'Serial Numbers', 'performant-serial-numbers' ) . '</h1>';
+		if ( ImportScreen::requested() ) {
+			( new ImportScreen( $this->repo ) )->render();
+			return;
+		}
+
+		echo '<div class="wrap"><h1 class="wp-heading-inline">' . esc_html__( 'Serial Numbers', 'performant-serial-numbers' ) . '</h1>';
+		if ( current_user_can( 'edit_shop_orders' ) ) {
+			echo ' <a class="page-title-action" href="' . esc_url( ImportScreen::url() ) . '">' . esc_html__( 'Import a supplier\'s file', 'performant-serial-numbers' ) . '</a>';
+		}
+		echo '<hr class="wp-header-end">';
 		if ( $saved ) {
 			echo '<div class="notice notice-success inline"><p>' . esc_html__( 'Saved.', 'performant-serial-numbers' ) . '</p></div>';
 		}

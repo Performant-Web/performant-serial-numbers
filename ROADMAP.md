@@ -6,4 +6,8 @@
 
 **Banked for v0.3** (`priority:3`, from #101): strip the minus sign U+2212 in the serial key (SPEC §8), with `KeyTest` and `UniquenessTest` cases. The planner files the build issue.
 
-**Next:** feedback from the first users, then the **later** rows of the parity table, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships).
+**Banked for v0.3, continued** (`priority:3`, from #102; SPEC §7 and F10 to F12): in this order, export serials to CSV (F10), recall by range (F11), import a supplier's file for many orders (F12). All free. The planner files the build issues once this SPEC change merges.
+
+**Not doing:** printing serials on packing slips or invoices (§6.1). Entry outside the order screen (a packing app, a phone camera) waits for the first users' feedback.
+
+**Next:** feedback from the first users, then the Pro candidates in SPEC §7 (none named yet; in the Pro repo, once v0.1 ships).

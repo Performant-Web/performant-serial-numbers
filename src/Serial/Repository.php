@@ -134,6 +134,36 @@ final class Repository {
 	}
 
 	/**
+	 * One page of a range by serial key (see Finder::range()).
+	 *
+	 * @param int    $product_id The product.
+	 * @param string $from       The lower end as typed.
+	 * @param string $to         The upper end as typed.
+	 * @param string $status     Status filter.
+	 * @param int    $page       1-based page.
+	 * @return array{from_key: string, to_key: string, error: ''|'missing'|'reversed', rows: list<array<string,mixed>>, total: int}
+	 */
+	public function range( int $product_id, string $from, string $to, string $status = '', int $page = 1 ): array {
+		return $this->finder->range( $product_id, $from, $to, $status, $page );
+	}
+
+	/**
+	 * One batch of a range for the CSV export (see Finder::range_batch()).
+	 *
+	 * @param int    $product_id The product.
+	 * @param string $from       The lower end as typed.
+	 * @param string $to         The upper end as typed.
+	 * @param string $status     Status filter.
+	 * @param string $after_key  Last serial_key read.
+	 * @param int    $after_id   Last id read.
+	 * @param int    $limit      Batch size.
+	 * @return list<array<string,mixed>>
+	 */
+	public function range_batch( int $product_id, string $from, string $to, string $status, string $after_key, int $after_id, int $limit ): array {
+		return $this->finder->range_batch( $product_id, $from, $to, $status, $after_key, $after_id, $limit );
+	}
+
+	/**
 	 * Rows with this comparison key, newest first, for the perfserial_lookup filter (F8). Any status.
 	 *
 	 * @param string $key        The key (Key::of()), never empty.

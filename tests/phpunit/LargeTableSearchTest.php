@@ -135,6 +135,16 @@ class LargeTableSearchTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_range_queries_use_an_index(): void {
+		$repo = new Repository();
+		// The (serial_key, product_id) index (SPEC F11): the page read and the count, with and without a status.
+		foreach ( array( '', 'shipped', 'returned' ) as $status ) {
+			$seen = $this->queries_during( fn() => $repo->range( 7, 'SN0040', 'SN0060', $status ) );
+			$this->assertLessThanOrEqual( 2, count( $seen ) );
+			$this->assert_indexed( $seen );
+		}
+	}
+
 	public function test_lookup_queries_use_an_index(): void {
 		foreach ( array( 0, 7 ) as $product ) {
 			$seen = $this->queries_during( fn() => apply_filters( 'perfserial_lookup', array(), 'SN0042', $product ) );

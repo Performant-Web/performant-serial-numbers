@@ -36,6 +36,28 @@ test.describe( 'CSV import', () => {
 		const big = Array.from( { length: 5001 }, ( _, i ) => `B${ i }` ).join( '\n' );
 		expect( await read( big ) ).toEqual( { error: 'The file has more than 5,000 rows.' } );
 		expect( await read( 'ab\u0000cd' ) ).toEqual( { error: 'This is not a CSV or text file.' } );
+
+		// Supplier files (SPEC F12): order number, SKU, serial by position.
+		const supplier = ( text: string ) => page.evaluate( ( t: string ) => ( window as any ).perfserialReadSupplierCsv( t ), text );
+		const data = Array.from( { length: 300 }, ( _, i ) => `ORD-${ i },SKU-${ i },SN-${ i }` );
+		const expected = ( lines: string[], first: number ) => lines.map( ( row, i ) => {
+			const [ order, sku, serial ] = row.split( ',' );
+			return { line: first + i, order, sku, serial };
+		} );
+		expect( await supplier( [ 'Order,SKU,Serial', ...data ].join( '\n' ) ) ).toEqual( { rows: expected( data, 2 ) } );
+		expect( await supplier( data.join( '\n' ) ) ).toEqual( { rows: expected( data, 1 ) } );
+		expect( await supplier( '﻿Order;SKU;Serial\r\n"A;1";"S K U";"q""r"\r\n' ) ).toEqual( {
+			rows: [ { line: 2, order: 'A;1', sku: 'S K U', serial: 'q"r' } ],
+		} );
+		expect( await supplier( '=1+1,-2,@x\n' ) ).toEqual( { rows: [ { line: 1, order: '=1+1', sku: '-2', serial: '@x' } ] } );
+		expect( await supplier( 'A,B,\n,,\nX,Y,Z' ) ).toEqual( {
+			rows: [ { line: 1, order: 'A', sku: 'B', serial: '' }, { line: 3, order: 'X', sku: 'Y', serial: 'Z' } ],
+		} );
+		const bigSupplier = Array.from( { length: 5001 }, ( _, i ) => `O${ i },S${ i },N${ i }` ).join( '\n' );
+		expect( await supplier( bigSupplier ) ).toEqual( { error: 'The file has more than 5,000 rows.' } );
+		expect( await supplier( 'ab\u0000cd' ) ).toEqual( { error: 'This is not a CSV or text file.' } );
+		expect( await supplier( 'Order,SKU,Serial\n' ) ).toEqual( { error: 'No serial numbers were found in this file.' } );
+		expect( await supplier( '' ) ).toEqual( { error: 'No serial numbers were found in this file.' } );
 	} );
 
 	test( 'the panel imports, rejects, and never uploads', async ( { admin, page, requestUtils } ) => {

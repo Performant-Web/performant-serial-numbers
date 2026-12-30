@@ -345,4 +345,36 @@ class SerialsControllerTest extends WP_UnitTestCase {
 		$this->call( 'POST', "/items/$item/serials", array( 'serials' => array( $xss ) ) );
 		$this->assertSame( $xss, $this->call( 'GET', "/items/$item/serials" )->get_data()['serials'][0]['serial'] );
 	}
+
+	/**
+	 * Only the two statuses are accepted; anything else is a 400 and changes nothing (SPEC §13).
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_patch_refuses_a_status_outside_the_two( string $mode ): void {
+		$this->use_order_storage( $mode );
+		list( , $item ) = $this->order();
+		$id             = $this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'P1' ) ) )->get_data()['stored'][0]['id'];
+		$res            = $this->call( 'PATCH', "/serials/$id", array( 'status' => 'deleted' ) );
+		$this->assertSame( 400, $res->get_status() );
+		$this->assertSame( 'shipped', ( new Repository() )->get( $id )['status'] );
+	}
+
+	/**
+	 * A page that is not a positive whole number is answered as page 1, not refused (issue #100).
+	 *
+	 * @dataProvider storage_modes
+	 * @param string $mode Order storage.
+	 */
+	public function test_nonsense_page_is_answered_as_page_one( string $mode ): void {
+		$this->use_order_storage( $mode );
+		list( , $item ) = $this->order();
+		$this->call( 'POST', "/items/$item/serials", array( 'serials' => array( 'G1' ) ) );
+		foreach ( array( '-1', 'abc' ) as $page ) {
+			$res = $this->call( 'GET', "/items/$item/serials", array( 'page' => $page ) );
+			$this->assertSame( 200, $res->get_status(), "page=$page" );
+			$this->assertSame( 1, $res->get_data()['page'], "page=$page" );
+		}
+	}
 }

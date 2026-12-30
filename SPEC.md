@@ -122,7 +122,7 @@ Code lives in namespace `Performant\SerialNumbers` under `src/`; the admin scrip
 
 **Definitions used below.**
 - **Serial:** text the user enters, trimmed, 1 to 80 characters, no control characters. Stored as typed (after trimming).
-- **Serial key:** the serial trimmed, upper-cased (`mb_strtoupper`), with every space (any Unicode white space) and dash (hyphen-minus U+002D and U+2010 to U+2015) removed. This is the comparison rule of Performant Warranty Registration's F3. A serial whose key is empty is refused.
+- **Serial key:** the serial trimmed, upper-cased (`mb_strtoupper`), with every space (any Unicode white space, including U+00A0, U+2007, U+202F and U+3000) and dash (hyphen-minus U+002D, U+2010 to U+2015, and the minus sign U+2212) removed. The minus sign is in the rule because keyboards, spreadsheets and label printers put it where a dash was meant, so `AB−1234` and `AB-1234` are the same unit. This is the comparison rule of Performant Warranty Registration's F3, which must strip the same characters. The U+2212 part is built in v0.3 (see ROADMAP); until then the v0.1 key does not strip it. A serial whose key is empty is refused.
 - **Tracked line:** an order line item of type `line_item` whose product exists and is not virtual. A filter `perfserial_tracked_product( bool $tracked, WC_Product $product )` can change this. A line whose product was deleted keeps any serials already entered and shows them, but accepts no new ones.
 - **m (the count to enter):** the line's quantity minus the quantity refunded on it (`$order->get_qty_refunded_for_item()`), never below 0.
 - **Product id:** the product id of the line, or the variation id when there is one. Uniqueness is per that id.
@@ -335,7 +335,7 @@ Edge cases to test: an order with 0 tracked lines; a line with quantity 1,000; a
 
 1. **Budget numbers (§10):** the developer measures the order screen, the 200-serial save and the search on the first working build and proposes final numbers in the PR that adds the budget test. Resolves: developer; a change to a number is approved as a SPEC change.
 2. **The exact WooCommerce hooks for refunds, deleted orders and removed lines** with HPOS on, off and syncing (§9): the developer confirms each fires once per change, in the supported WooCommerce versions. Resolves: developer.
-3. **The serial-key rule must match Performant Warranty Registration's implementation** character for character (spaces and which dashes). If that plugin's code differs from §8's definition, the developer opens an issue to align both. Resolves: developer.
+3. **The serial-key rule must match Performant Warranty Registration's implementation** character for character (spaces and which dashes). If that plugin's code differs from §8's definition, the developer opens an issue to align both. Resolves: developer. **Decided 2026-12-30 (#101):** §8 adds U+2212 (the minus sign), which Warranty Registration already strips; that plugin's whitespace class is checked in its own repo.
 4. **The parity table (§4)** is from the research of 2026-12-25; the developer or the planner re-reads the competitor's page only if a row is in doubt. Resolves: planner.
 
 ## 16. Sources

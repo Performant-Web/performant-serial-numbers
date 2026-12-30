@@ -24,6 +24,7 @@ Open an order and find the Serial numbers box. Click Enter serials on a line, th
 
 = 0.1.0 =
 * In development.
+* Recall by range: list and download every serial of a product between two serial numbers.
 * Download the serial numbers of a search as a CSV file from WooCommerce → Serial Numbers.
 * Serial numbers that differ only by a minus sign (−) and a dash now count as the same serial.
 * Release check: Plugin Check on the release zip (every category) reports no errors; the serials queries escape their table names. No change in behaviour.

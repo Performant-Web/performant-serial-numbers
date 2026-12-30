@@ -67,6 +67,7 @@ final class SearchScreen {
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( (string) $_GET['status'] ) ) : '';
 		$paged  = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 		$saved  = isset( $_GET['perfserial_saved'] );
+		$range  = isset( $_GET['mode'] ) && 'range' === $_GET['mode'];
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		echo '<div class="wrap"><h1>' . esc_html__( 'Serial Numbers', 'performant-serial-numbers' ) . '</h1>';
@@ -86,8 +87,13 @@ final class SearchScreen {
 		if ( ! $this->repo->has_rows() ) {
 			$this->render_empty();
 		} else {
-			$this->render_form( $term, $status );
-			$this->render_results( $term, $status, $paged );
+			RangeForm::render_switch( $range );
+			if ( $range ) {
+				( new RangeForm( $this->repo ) )->render( $status, $paged );
+			} else {
+				$this->render_form( $term, $status );
+				$this->render_results( $term, $status, $paged );
+			}
 		}
 		$this->render_keep_data();
 		echo '</div>';

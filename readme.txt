@@ -24,6 +24,7 @@ Open an order and find the Serial numbers box. Click Enter serials on a line, th
 
 = 0.1.0 =
 * In development.
+* Download the serial numbers of a search as a CSV file from WooCommerce → Serial Numbers.
 * Serial numbers that differ only by a minus sign (−) and a dash now count as the same serial.
 * Release check: Plugin Check on the release zip (every category) reports no errors; the serials queries escape their table names. No change in behaviour.
 * The entry panel on the order screen: paste, scan or import a CSV of serials, see what was refused, mark returned or remove. It loads only on the order edit and new-order screens, not on the orders list; removing the last serial of the last page shows the new last page.

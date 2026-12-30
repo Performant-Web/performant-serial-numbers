@@ -61,12 +61,7 @@ final class Finder {
 			return $out;
 		}
 
-		$where = $prefix ? 'serial_key LIKE %s' : 'serial_key = %s';
-		$args  = array( $prefix ? $wpdb->esc_like( $key ) . '%' : $key );
-		if ( in_array( $status, array( 'shipped', 'returned' ), true ) ) {
-			$where .= ' AND status = %s';
-			$args[] = $status;
-		}
+		list( $where, $args ) = $this->search_where( $key, $prefix, $status );
 
 		$total = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE {$where}", $args ) );
 		if ( null === $total ) {
@@ -86,6 +81,54 @@ final class Finder {
 		$out['rows']  = $rows;
 		$out['total'] = (int) $total;
 		return $out;
+	}
+
+	/**
+	 * The WHERE clause and its arguments shared by search() and export_batch().
+	 *
+	 * @param string $key    The comparison key.
+	 * @param bool   $prefix Begins-with (true) or exact.
+	 * @param string $status '', 'shipped' or 'returned'.
+	 * @return array{0: string, 1: list<mixed>}
+	 */
+	private function search_where( string $key, bool $prefix, string $status ): array {
+		global $wpdb;
+		$where = $prefix ? 'serial_key LIKE %s' : 'serial_key = %s';
+		$args  = array( $prefix ? $wpdb->esc_like( $key ) . '%' : $key );
+		if ( in_array( $status, array( 'shipped', 'returned' ), true ) ) {
+			$where .= ' AND status = %s';
+			$args[] = $status;
+		}
+		return array( $where, $args );
+	}
+
+	/**
+	 * The next batch of a search for the CSV export (F10): keyset after (serial_key, id), no OFFSET.
+	 *
+	 * @param string $term     What the owner typed.
+	 * @param string $status   '', 'shipped' or 'returned'.
+	 * @param string $after_key Last serial_key already read ('' to start).
+	 * @param int    $after_id  Last id already read.
+	 * @param int    $limit     Batch size.
+	 * @return list<array<string,mixed>>
+	 */
+	public function export_batch( string $term, string $status, string $after_key, int $after_id, int $limit ): array {
+		global $wpdb;
+		$table = esc_sql( Table::name() );
+		$key   = Key::of( $term );
+		if ( '' === $key ) {
+			return array();
+		}
+		list( $where, $args ) = $this->search_where( $key, mb_strlen( $key ) >= 3, $status );
+		$args                 = array_merge( $args, array( $after_key, $after_key, $after_id, $limit ) );
+		$rows                 = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE {$where} AND ( serial_key > %s OR ( serial_key = %s AND id > %d ) ) ORDER BY serial_key ASC, id ASC LIMIT %d",
+				$args
+			),
+			ARRAY_A
+		);
+		return is_array( $rows ) ? array_values( $rows ) : array();
 	}
 
 	/**

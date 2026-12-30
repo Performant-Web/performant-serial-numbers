@@ -25,6 +25,19 @@ class KeyTest extends WP_UnitTestCase {
 		$this->assertSame( 'AB1234', Key::of( "AB\u{2014}1234" ) );
 	}
 
+	public function test_the_minus_sign_is_dropped_like_a_dash() {
+		$this->assertSame( 'AB1234', Key::of( "ab\u{2212}12 34" ) );
+		$this->assertSame( Key::of( 'AB-1234' ), Key::of( "AB\u{2212}1234" ) );
+	}
+
+	public function test_a_serial_of_only_the_minus_sign_is_empty() {
+		$this->assertSame( 'empty', Key::problem( "\u{2212}" ) );
+	}
+
+	public function test_unicode_spaces_inside_are_removed_from_the_key() {
+		$this->assertSame( 'AB1234', Key::of( "ab\u{00A0}1\u{2007}2\u{202F}3\u{3000}4" ) );
+	}
+
 	public function test_clean_trims_the_serial_as_stored() {
 		$this->assertSame( 'x1', Key::clean( '  x1  ' ) );
 		$this->assertSame( 'x1', Key::clean( "\u{00A0}x1\u{3000}" ) );

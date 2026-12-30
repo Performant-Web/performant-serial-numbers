@@ -7,6 +7,7 @@
 
 namespace Performant\SerialNumbers;
 
+use Performant\SerialNumbers\Serial\Key;
 use Performant\SerialNumbers\Serial\Table;
 
 /**
@@ -15,7 +16,7 @@ use Performant\SerialNumbers\Serial\Table;
  */
 final class Lifecycle {
 
-	public const DB_VERSION       = 1;
+	public const DB_VERSION       = 2;
 	public const VERSION_OPTION   = 'perfserial_db_version';
 	public const KEEP_DATA_OPTION = 'perfserial_keep_data';
 
@@ -29,6 +30,8 @@ final class Lifecycle {
 	public const TRANSIENTS = array( 'perfserial_short_lines' );
 
 	private const SITES_PER_PAGE = 100;
+
+	private const REKEY_BATCH = 500;
 
 	/**
 	 * Run each migration above the stored version, in order, on the current site. Called on activation,
@@ -56,7 +59,76 @@ final class Lifecycle {
 	private static function migrations(): array {
 		return array(
 			1 => array( Table::class, 'create' ),
+			2 => array( self::class, 'rekey_minus_sign' ),
 		);
+	}
+
+	/**
+	 * Version 2: the key rule strips the minus sign U+2212 (SPEC §8), so recompute the keys of the rows
+	 * whose serial holds one, 500 at a time in id order. Other rows keep their key.
+	 *
+	 * @return bool Whether every batch was read and written.
+	 */
+	private static function rekey_minus_sign(): bool {
+		global $wpdb;
+		$table = esc_sql( Table::name() );
+		$like  = '%' . $wpdb->esc_like( "\u{2212}" ) . '%';
+		$after = 0;
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table, once per upgrade.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, serial, serial_key, active_key, product_id, status FROM {$table} WHERE serial LIKE %s AND id > %d ORDER BY id ASC LIMIT %d", $like, $after, self::REKEY_BATCH ), ARRAY_A );
+			if ( '' !== $wpdb->last_error ) {
+				return false;
+			}
+			$rows = (array) $rows;
+			foreach ( $rows as $row ) {
+				if ( ! self::rekey_row( $row ) ) {
+					return false;
+				}
+				$after = (int) $row['id'];
+			}
+			$full = count( $rows ) === self::REKEY_BATCH;
+		} while ( $full );
+		return true;
+	}
+
+	/**
+	 * Give one row the key of today's rule. A shipped row whose new key is already shipped for its product
+	 * keeps its old active key, so the unique index holds and no row is deleted or changes status.
+	 *
+	 * @param array<string, string|null> $row The row.
+	 * @return bool Whether the row is current afterwards.
+	 */
+	private static function rekey_row( array $row ): bool {
+		global $wpdb;
+		$key    = Key::of( (string) $row['serial'] );
+		$active = $row['active_key'];
+		if ( 'shipped' === $row['status'] && $key !== $active && ! self::is_shipped_elsewhere( $key, (int) $row['product_id'], (int) $row['id'] ) ) {
+			$active = $key;
+		}
+		if ( $key === $row['serial_key'] && $active === $row['active_key'] ) {
+			return true;
+		}
+		$data = array(
+			'serial_key' => $key,
+			'active_key' => $active,
+		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our own table, once per upgrade.
+		return false !== $wpdb->update( Table::name(), $data, array( 'id' => (int) $row['id'] ), '%s', '%d' );
+	}
+
+	/**
+	 * Whether another row of the product holds the key as its active key.
+	 *
+	 * @param string $key        The serial key.
+	 * @param int    $product_id The product.
+	 * @param int    $id         The row being rekeyed.
+	 */
+	private static function is_shipped_elsewhere( string $key, int $product_id, int $id ): bool {
+		global $wpdb;
+		$table = esc_sql( Table::name() );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table, once per upgrade.
+		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE product_id = %d AND active_key = %s AND id <> %d LIMIT 1", $product_id, $key, $id ) );
 	}
 
 	/**

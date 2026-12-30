@@ -17,8 +17,8 @@ final class Key {
 
 	private const LEADING_AND_TRAILING_SPACE = '/^[\s\p{Z}]+|[\s\p{Z}]+$/u';
 
-	// Every white space and the hyphen-minus and U+2010 to U+2015 dashes.
-	private const KEY_SEPARATORS = '/[\s\p{Z}\x{2D}\x{2010}-\x{2015}]+/u';
+	// Every white space, the hyphen-minus, the U+2010 to U+2015 dashes and the minus sign U+2212.
+	private const KEY_SEPARATORS = '/[\s\p{Z}\x{2D}\x{2010}-\x{2015}\x{2212}]+/u';
 
 	/**
 	 * The serial as stored: trimmed of any Unicode white space at both ends.

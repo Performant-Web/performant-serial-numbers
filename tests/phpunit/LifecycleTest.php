@@ -55,7 +55,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertFalse( Table::exists() );
 		Lifecycle::maybe_upgrade();
 		$this->assertTrue( Table::exists() );
-		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( Lifecycle::VERSION_OPTION ) );
 		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Lifecycle::VERSION_OPTION ) );
 		$this->assertNotContains( $autoload, wp_autoload_values_to_autoload() );
 	}
@@ -74,6 +74,60 @@ class LifecycleTest extends WP_UnitTestCase {
 		remove_filter( 'query', $spy );
 		$this->assertSame( array(), $writes );
 		$this->assertTrue( Table::is_current() );
+	}
+
+	public function test_version_2_recomputes_the_keys_of_minus_sign_serials_only() {
+		$this->at_version_1();
+		$ab     = $this->old_row( "AB\u{2212}1234", 'shipped', 10 );
+		$cd     = $this->old_row( "CD\u{2212}5", 'returned', 10 );
+		$ef     = $this->old_row( 'EF-6', 'shipped', 10 );
+		$ef_was = $this->row( $ef );
+		Lifecycle::maybe_upgrade();
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( 'AB1234', $this->row( $ab )['serial_key'] );
+		$this->assertSame( 'AB1234', $this->row( $ab )['active_key'] );
+		$this->assertSame( 'CD5', $this->row( $cd )['serial_key'] );
+		$this->assertNull( $this->row( $cd )['active_key'] );
+		$this->assertSame( 'returned', $this->row( $cd )['status'] );
+		$this->assertSame( $ef_was, $this->row( $ef ) );
+
+		$after = array( $this->row( $ab ), $this->row( $cd ), $this->row( $ef ) );
+		update_option( Lifecycle::VERSION_OPTION, 1, false );
+		$writes = $this->writes_during( array( Lifecycle::class, 'maybe_upgrade' ) );
+		$this->assertSame( array(), $writes );
+		$this->assertSame( $after, array( $this->row( $ab ), $this->row( $cd ), $this->row( $ef ) ) );
+	}
+
+	public function test_version_2_keeps_the_old_active_key_when_the_new_one_is_shipped_already() {
+		$this->at_version_1();
+		$minus = $this->old_row( "AB\u{2212}1234", 'shipped', 10 );
+		$plain = $this->old_row( 'AB1234', 'shipped', 10 );
+		$old   = $this->row( $minus );
+		Lifecycle::maybe_upgrade();
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( 2, $this->row_count() );
+		$this->assertSame( 'shipped', $this->row( $minus )['status'] );
+		$this->assertSame( 'shipped', $this->row( $plain )['status'] );
+		$this->assertSame( 'AB1234', $this->row( $minus )['serial_key'] );
+		$this->assertSame( $old['active_key'], $this->row( $minus )['active_key'] );
+		$this->assertSame( 'AB1234', $this->row( $plain )['active_key'] );
+	}
+
+	public function test_a_failed_batch_leaves_version_1_for_the_next_load() {
+		$this->at_version_1();
+		$this->old_row( "AB\u{2212}1234", 'shipped', 10 );
+		$fail = static function ( $query ) {
+			return 0 === strpos( $query, 'UPDATE ' ) && false !== strpos( $query, Table::name() ) ? 'UPDATE perfserial_no_such_table SET x = 1' : $query;
+		};
+		add_filter( 'query', $fail );
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors( true );
+		Lifecycle::maybe_upgrade();
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $fail );
+		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		Lifecycle::maybe_upgrade();
+		$this->assertSame( 2, (int) get_option( Lifecycle::VERSION_OPTION ) );
 	}
 
 	public function test_no_scheduled_event_of_ours() {
@@ -101,7 +155,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		$this->assertTrue( Table::exists() );
 		$this->assertSame( 1, $this->row_count() );
-		$this->assertSame( 1, (int) get_option( Lifecycle::VERSION_OPTION ) );
+		$this->assertSame( Lifecycle::DB_VERSION, (int) get_option( Lifecycle::VERSION_OPTION ) );
 		$this->assertSame( '1', get_option( Lifecycle::KEEP_DATA_OPTION ) );
 		$this->assertSame( 3, get_transient( 'perfserial_short_lines' ) );
 	}
@@ -162,6 +216,71 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( Lifecycle::KEEP_DATA_OPTION, '', false );
 		set_transient( 'perfserial_short_lines', 3, HOUR_IN_SECONDS );
 		update_option( 'perfserial_other_x', 'x', false );
+	}
+
+	/**
+	 * The table as v0.1 left it: created, with the stored version at 1.
+	 */
+	private function at_version_1(): void {
+		Table::create();
+		update_option( Lifecycle::VERSION_OPTION, 1, false );
+	}
+
+	/**
+	 * A row keyed by the v0.1 rule, which kept U+2212 in the key.
+	 *
+	 * @param string $serial     The serial.
+	 * @param string $status     'shipped' or 'returned'.
+	 * @param int    $product_id Product id.
+	 * @return int The row id.
+	 */
+	private function old_row( string $serial, string $status, int $product_id ): int {
+		global $wpdb;
+		$key = (string) preg_replace( '/[\s\p{Z}\x{2D}\x{2010}-\x{2015}]+/u', '', mb_strtoupper( $serial ) );
+		$wpdb->insert(
+			Table::name(),
+			array(
+				'serial'      => $serial,
+				'serial_key'  => $key,
+				'active_key'  => 'shipped' === $status ? $key : null,
+				'product_id'  => $product_id,
+				'status'      => $status,
+				'created_gmt' => '2026-12-26 00:00:00',
+				'status_gmt'  => '2026-12-26 00:00:00',
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * One row's keys and status.
+	 *
+	 * @param int $id Row id.
+	 * @return array<string, mixed>
+	 */
+	private function row( int $id ): array {
+		global $wpdb;
+		return (array) $wpdb->get_row( $wpdb->prepare( 'SELECT serial_key, active_key, status, serial FROM ' . Table::name() . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our own table.
+	}
+
+	/**
+	 * The write queries to our table a callback sends.
+	 *
+	 * @param callable $callback Runs with the spy on.
+	 * @return string[]
+	 */
+	private function writes_during( callable $callback ): array {
+		$writes = array();
+		$spy    = static function ( $query ) use ( &$writes ) {
+			if ( preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i', $query ) && false !== strpos( $query, Table::name() ) ) {
+				$writes[] = $query;
+			}
+			return $query;
+		};
+		add_filter( 'query', $spy );
+		$callback();
+		remove_filter( 'query', $spy );
+		return $writes;
 	}
 
 	private function row_count(): int {

@@ -4,7 +4,7 @@
 
 **Build order:** Milestone 1: `Serial\*` (the table and its one reader and writer) and `Entry\Parser` with PHPUnit. Milestone 2: `Order\LineResolver`, `Rest\SerialsController`, `Order\SerialsBox` and its entry panel. Milestone 3: `Order\ReturnsWatcher`, `Order\DeletionWatcher` (mark or unlink, never delete). Milestone 4: `Admin\SearchScreen`, `Lookup\Filter`. Milestone 5: `Privacy\*`. Milestone 6: `Status\Header`, `Compat\WooCommerce`, Site Health, Copy diagnostics, the multisite and uninstall suites (§14).
 
-**Banked for v0.3** (`priority:3`, from #101): strip the minus sign U+2212 in the serial key (SPEC §8), with `KeyTest` and `UniquenessTest` cases. The planner files the build issue.
+**Banked for v0.3** (`priority:3`, from #101): strip the minus sign U+2212 in the serial key (SPEC §8), with `KeyTest` and `UniquenessTest` cases. Built in #106, with a migration that recomputes the stored keys.
 
 **Banked for v0.3, continued** (`priority:3`, from #102; SPEC §7 and F10 to F12): in this order, export serials to CSV (F10), recall by range (F11), import a supplier's file for many orders (F12). All free. The planner files the build issues once this SPEC change merges.
 

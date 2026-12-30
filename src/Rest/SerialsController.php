@@ -78,6 +78,7 @@ final class SerialsController {
 		}
 		register_rest_route( self::NAMESPACE, '/items/(?P<item_id>\d+)/serials', $this->item_routes() );
 		register_rest_route( self::NAMESPACE, '/serials/(?P<id>\d+)', $this->serial_routes() );
+		register_rest_route( self::NAMESPACE, '/import/lines', $this->import_routes() );
 	}
 
 	/**
@@ -121,6 +122,56 @@ final class SerialsController {
 				),
 			),
 		);
+	}
+
+	/**
+	 * The POST route that maps a supplier file's order numbers and SKUs to lines (F12).
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function import_routes(): array {
+		return array(
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'import_lines' ),
+				'permission_callback' => array( $this, 'can_import' ),
+				'args'                => array(
+					'rows' => array(
+						'type'     => 'array',
+						'required' => true,
+						'minItems' => 1,
+						'maxItems' => self::MAX_PER_REQUEST,
+						'items'    => array(
+							'type'       => 'object',
+							'properties' => array(
+								'order' => array( 'type' => 'string' ),
+								'sku'   => array( 'type' => 'string' ),
+							),
+						),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Permission for the import lookup: edit_shop_orders; each order is checked as it is read.
+	 *
+	 * @return true|WP_Error
+	 */
+	public function can_import() {
+		return Refusals::deny_unless_manager() ?? true;
+	}
+
+	/**
+	 * POST: the order line for each (order, SKU) pair. Stores nothing.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response
+	 */
+	public function import_lines( WP_REST_Request $request ) {
+		$import = new ImportLines( $this->repo, $this->lines );
+		return rest_ensure_response( array( 'lines' => $import->resolve( (array) $request['rows'] ) ) );
 	}
 
 	/**

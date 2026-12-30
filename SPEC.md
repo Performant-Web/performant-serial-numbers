@@ -277,6 +277,7 @@ No settings screen in v0.1; the only choice is "keep data on uninstall", on our 
 - **Hooks and REST.** All routes need a logged-in user with `edit_shop_orders` and the REST nonce; errors use C4's shape.
   - `GET /performant-serial/v1/items/{item_id}/serials?page=n`: the line's serials, 25 per page, with the line's n and m.
   - `POST /performant-serial/v1/items/{item_id}/serials` body `{ "serials": [string, ...] }` (at most 500): stores what it can; returns `{ "stored": [...], "refused": [ { "serial", "reason", "order_id"? } ], "entered": n, "expected": m }`.
+  - `POST /performant-serial/v1/import/lines` body `{ "rows": [ { "order", "sku" } ] }` (1 to 500): reads only; returns `{ "lines": [ { "order", "sku", "item_id", "order_id", "entered", "expected", "reason"?, "message"? } ] }` in request order; reasons `no_order`, `no_line`, `many_lines` (F12). `Rest\ImportLines` holds the lookup.
   - `PATCH /performant-serial/v1/serials/{id}` body `{ "status": "shipped"|"returned" }`.
   - `DELETE /performant-serial/v1/serials/{id}`: Remove (F4).
   The `item_id` must belong to an order the user can edit (checked through `wc_get_order_id_by_order_item_id()` and `current_user_can( 'edit_shop_order', $order_id )`).

@@ -189,4 +189,72 @@ class SearchScreenTest extends WP_UnitTestCase {
 			$this->assertSame( '0', get_option( Lifecycle::KEEP_DATA_OPTION ) );
 		}
 	}
+
+	public function test_range_mode_lists_rows_note_and_enqueues_select(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+		foreach ( array( 'A100', 'A120', 'A130', 'A140', 'A150' ) as $serial ) {
+			$this->insert( $serial, 7, null );
+		}
+		$this->insert( 'A125', 8, null );
+		if ( ! wp_script_is( 'wc-enhanced-select', 'registered' ) ) {
+			wp_register_script( 'wc-enhanced-select', false, array(), '1', true );
+		}
+		wp_dequeue_script( 'wc-enhanced-select' );
+		$html = $this->html(
+			array(
+				'mode'    => 'range',
+				'product' => '7',
+				'from'    => 'A120',
+				'to'      => 'A140',
+			)
+		);
+		$this->assertStringContainsString( 'A120', $html );
+		$this->assertStringContainsString( 'A140', $html );
+		$this->assertStringNotContainsString( 'A150', $html );
+		$this->assertStringNotContainsString( 'A125', $html );
+		$this->assertStringContainsString( 'A9 comes after A100', $html );
+		$this->assertStringContainsString( 'aria-current="page">Range', $html );
+		$this->assertStringContainsString( 'mode=range', $html );
+		$this->assertTrue( wp_script_is( 'wc-enhanced-select', 'enqueued' ) );
+
+		wp_dequeue_script( 'wc-enhanced-select' );
+		$this->html( array( 's' => 'a12' ) );
+		$this->assertFalse( wp_script_is( 'wc-enhanced-select', 'enqueued' ) );
+	}
+
+	public function test_range_messages_run_no_query(): void {
+		global $wpdb;
+		$this->insert( 'A120', 7, null );
+		$reversed      = array(
+			'mode'    => 'range',
+			'product' => '7',
+			'from'    => 'A140',
+			'to'      => 'A120',
+		);
+		$missing       = array(
+			'mode'    => 'range',
+			'product' => '7',
+			'from'    => 'A120',
+			'to'      => '',
+		);
+		$wpdb->queries = array();
+		$html          = $this->html( $reversed );
+		$this->assertStringContainsString( 'From comes after To. Swap them and search again.', $html );
+		$html .= $this->html( $missing );
+		$this->assertStringContainsString( 'Choose a product and enter both ends of the range.', $html );
+		$range_queries = array_filter(
+			(array) $wpdb->queries,
+			static fn( $q ) => str_contains( $q[0], 'BETWEEN' )
+		);
+		$this->assertSame( array(), $range_queries );
+		$none = $this->html(
+			array(
+				'mode'    => 'range',
+				'product' => '7',
+				'from'    => 'B1',
+				'to'      => 'B9',
+			)
+		);
+		$this->assertStringContainsString( 'No serial in this range.', $none );
+	}
 }

@@ -213,4 +213,37 @@ class CsvExportTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'status=shipped', $url );
 		$this->assertStringContainsString( '_wpnonce=', $url );
 	}
+
+	public function test_range_download_rows_and_refusal(): void {
+		foreach ( array( 'A150', 'A120', 'A140', 'A100' ) as $serial ) {
+			$this->insert( $serial, 7 );
+		}
+		$this->insert( 'A130', 8 );
+		$stream = new \SplFileObject( 'php://memory', 'w+' );
+		( new CsvExport( new Repository() ) )->write(
+			$stream,
+			'',
+			'',
+			false,
+			array(
+				'product' => 7,
+				'from'    => 'A120',
+				'to'      => 'A150',
+			)
+		);
+		$stream->rewind();
+		$text = (string) $stream->fread( 100000 );
+		$rows = array_map( 'str_getcsv', explode( "\n", trim( substr( $text, 3 ) ) ) );
+		$this->assertSame( array( 'A120', 'A140', 'A150' ), array_slice( array_column( $rows, 0 ), 1 ) );
+
+		$url = CsvExport::range_url( 7, 'A120', 'A150', '' );
+		$this->assertStringContainsString( 'mode=range', $url );
+		$this->assertStringContainsString( 'product=7', $url );
+		$this->assertStringContainsString( 'from=A120', $url );
+
+		$_GET = array( 'mode' => 'range' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->expectException( \WPDieException::class );
+		( new CsvExport( new Repository() ) )->authorize();
+	}
 }

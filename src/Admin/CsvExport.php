@@ -55,6 +55,31 @@ final class CsvExport {
 	}
 
 	/**
+	 * The download URL for a range (F11), with its nonce.
+	 *
+	 * @param int    $product Product or variation id.
+	 * @param string $from    Lower end as typed.
+	 * @param string $to      Upper end as typed.
+	 * @param string $status  Status filter.
+	 */
+	public static function range_url( int $product, string $from, string $to, string $status ): string {
+		return wp_nonce_url(
+			add_query_arg(
+				array(
+					'action'  => self::ACTION,
+					'mode'    => 'range',
+					'product' => $product,
+					'from'    => $from,
+					'to'      => $to,
+					'status'  => $status,
+				),
+				admin_url( 'admin-post.php' )
+			),
+			self::ACTION
+		);
+	}
+
+	/**
 	 * Check capability, nonce and table, then send the file.
 	 */
 	public function handle(): void {
@@ -62,13 +87,21 @@ final class CsvExport {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce checked in authorize(); the term is only keyed.
 		$term   = isset( $_GET['s'] ) ? trim( wp_unslash( (string) $_GET['s'] ) ) : '';
 		$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( (string) $_GET['status'] ) ) : '';
+		$range  = null;
+		if ( isset( $_GET['mode'] ) && 'range' === $_GET['mode'] ) {
+			$range = array(
+				'product' => isset( $_GET['product'] ) ? absint( $_GET['product'] ) : 0,
+				'from'    => isset( $_GET['from'] ) ? trim( wp_unslash( (string) $_GET['from'] ) ) : '',
+				'to'      => isset( $_GET['to'] ) ? trim( wp_unslash( (string) $_GET['to'] ) ) : '',
+			);
+		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="serial-numbers-' . wp_date( 'Y-m-d' ) . '.csv"' );
 		header( 'X-Content-Type-Options: nosniff' );
-		$this->write( new \SplFileObject( 'php://output', 'w' ), $term, $status, true );
+		$this->write( new \SplFileObject( 'php://output', 'w' ), $term, $status, true, $range );
 		exit;
 	}
 
@@ -88,14 +121,15 @@ final class CsvExport {
 	/**
 	 * Write the BOM, the header and every row to a stream.
 	 *
-	 * @param \SplFileObject $stream Output.
-	 * @param string         $term   Term.
-	 * @param string         $status Status filter.
-	 * @param bool           $flush  Flush after each batch.
+	 * @param \SplFileObject                                     $stream Output.
+	 * @param string                                             $term   Term.
+	 * @param string                                             $status Status filter.
+	 * @param bool                                               $flush  Flush after each batch.
+	 * @param array{product: int, from: string, to: string}|null $range  A range instead of a term.
 	 */
-	public function write( \SplFileObject $stream, string $term, string $status, bool $flush = false ): void {
+	public function write( \SplFileObject $stream, string $term, string $status, bool $flush = false, ?array $range = null ): void {
 		$stream->fwrite( "\xEF\xBB\xBF" );
-		foreach ( $this->rows( $term, $status, $flush ) as $row ) {
+		foreach ( $this->rows( $term, $status, $flush, $range ) as $row ) {
 			$stream->fputcsv( $row, ',', '"', '' );
 		}
 	}
@@ -103,12 +137,13 @@ final class CsvExport {
 	/**
 	 * The header row, then one row per match.
 	 *
-	 * @param string $term   Term.
-	 * @param string $status Status filter.
-	 * @param bool   $flush  Flush output after each batch.
+	 * @param string                                             $term   Term.
+	 * @param string                                             $status Status filter.
+	 * @param bool                                               $flush  Flush output after each batch.
+	 * @param array{product: int, from: string, to: string}|null $range  A range instead of a term.
 	 * @return \Generator<int,list<string>>
 	 */
-	public function rows( string $term, string $status, bool $flush = false ): \Generator {
+	public function rows( string $term, string $status, bool $flush = false, ?array $range = null ): \Generator {
 		yield array(
 			__( 'Serial', 'performant-serial-numbers' ),
 			__( 'Product', 'performant-serial-numbers' ),
@@ -121,7 +156,9 @@ final class CsvExport {
 		$after_key = '';
 		$after_id  = 0;
 		do {
-			$batch = $this->repo->export_batch( $term, $status, $after_key, $after_id, self::BATCH );
+			$batch = $range
+				? $this->repo->range_batch( $range['product'], $range['from'], $range['to'], $status, $after_key, $after_id, self::BATCH )
+				: $this->repo->export_batch( $term, $status, $after_key, $after_id, self::BATCH );
 			$cache = array(
 				'product' => array(),
 				'order'   => array(),

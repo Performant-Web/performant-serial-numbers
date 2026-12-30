@@ -1,4 +1,5 @@
 === Performant Serial Numbers ===
+Contributors: performantweb
 Tags: serial numbers, serial number tracking, woocommerce, order, warranty
 Requires at least: 6.8
 Tested up to: 7.2

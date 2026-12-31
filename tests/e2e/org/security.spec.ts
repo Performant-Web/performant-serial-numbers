@@ -14,22 +14,29 @@ const REST: string[] = [
 	'/performant-serial/v1',
 	'/performant-serial/v1/items/(?P<item_id>\\d+)/serials',
 	'/performant-serial/v1/serials/(?P<id>\\d+)',
+	'/performant-serial/v1/import/lines',
 ];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [ 'admin_post_perfserial_keep_data', 'admin_post_perfserial_repair' ];
+const ADMIN_POST: string[] = [ 'admin_post_perfserial_export_csv', 'admin_post_perfserial_keep_data', 'admin_post_perfserial_repair' ];
+// The admin-post actions, by name without the hook prefix.
+const ACTIONS: string[] = [ 'perfserial_export_csv', 'perfserial_keep_data', 'perfserial_repair' ];
 
-// Rest\SerialsController's four routes, on ids that need no data: the permission check answers first.
+// Rest\SerialsController's five routes (the import lines route is F12), on ids that need no data: the permission check answers first.
 const REST_CALLS: [ string, string ][] = [
 	[ 'GET', '/performant-serial/v1/items/1/serials' ],
 	[ 'POST', '/performant-serial/v1/items/1/serials' ],
 	[ 'PATCH', '/performant-serial/v1/serials/1' ],
 	[ 'DELETE', '/performant-serial/v1/serials/1' ],
+	[ 'POST', '/performant-serial/v1/import/lines' ],
 ];
+
+// A body every route accepts (the import route needs `rows`; WordPress checks arguments before permission).
+const body = ( serial: string ) => ( { serials: [ serial ], status: 'returned', rows: [ { order: '1', sku: serial } ] } );
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
 // The two options the admin-post actions write: the keep-data switch (SearchScreen) and the stored
-// version, which Repair deletes (Header).
+// version, which Repair deletes (Header). The CSV download (CsvExport) writes nothing.
 const options = () => ( {
 	keepData: wpCli( 'option get perfserial_keep_data' ).trim(),
 	version: wpCli( 'option get perfserial_db_version' ).trim(),
@@ -60,10 +67,10 @@ test.describe( 'Org pain suite: our entry points', () => {
 		const anonymous = await playwright.request.newContext( { baseURL } );
 		const before = options();
 		for ( const [ method, path ] of REST_CALLS ) {
-			const response = await anonymous.fetch( `/index.php?rest_route=${ path }`, { method, data: { serials: [ 'ANON-1' ], status: 'returned' } } );
+			const response = await anonymous.fetch( `/index.php?rest_route=${ path }`, { method, data: body( 'ANON-1' ) } );
 			expect( [ 401, 403 ], `${ method } ${ path } as anonymous` ).toContain( response.status() );
 		}
-		for ( const action of [ 'perfserial_keep_data', 'perfserial_repair' ] ) {
+		for ( const action of ACTIONS ) {
 			const response = await anonymous.post( '/wp-admin/admin-post.php', { form: { action, keep_data: '1' }, maxRedirects: 0 } );
 			expect( response.status(), `admin-post ${ action } as anonymous` ).toBeGreaterThanOrEqual( 400 );
 		}
@@ -84,11 +91,11 @@ test.describe( 'Org pain suite: our entry points', () => {
 				const response = await context.request.fetch( `/index.php?rest_route=${ path }`, {
 					method,
 					headers: { 'X-WP-Nonce': restNonce },
-					data: { serials: [ 'SUB-1' ], status: 'returned' },
+					data: body( 'SUB-1' ),
 				} );
 				expect( response.status(), `${ method } ${ path } as a subscriber` ).toBe( 403 );
 			}
-			for ( const action of [ 'perfserial_keep_data', 'perfserial_repair' ] ) {
+			for ( const action of ACTIONS ) {
 				const nonce = ( await probe( context.request, `&nonce_for=${ action }` ) ).nonce;
 				const response = await context.request.post( '/wp-admin/admin-post.php', {
 					form: { action, _wpnonce: nonce, keep_data: '1' },
@@ -105,7 +112,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 
 	test( 'refuse the administrator without a valid nonce', async ( { page } ) => {
 		const before = options();
-		for ( const action of [ 'perfserial_keep_data', 'perfserial_repair' ] ) {
+		for ( const action of ACTIONS ) {
 			for ( const form of [ { action, keep_data: '1' }, { action, keep_data: '1', _wpnonce: 'wrong-nonce' } ] ) {
 				const response = await page.request.post( '/wp-admin/admin-post.php', { form, maxRedirects: 0 } );
 				expect( response.status(), `admin-post ${ action } with ${ '_wpnonce' in form ? 'a wrong' : 'no' } nonce` ).toBe( 403 );

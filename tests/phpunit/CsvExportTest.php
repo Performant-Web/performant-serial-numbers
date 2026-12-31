@@ -32,7 +32,8 @@ class CsvExportTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		$_GET = array();
+		$_GET     = array();
+		$_REQUEST = array();
 		RealTables::clean_site();
 		parent::tear_down();
 	}
@@ -178,7 +179,8 @@ class CsvExportTest extends WP_UnitTestCase {
 		$big = $run();
 		remove_filter( 'query', $cb );
 
-		$this->assertCount( 51, $reads ); // 50 full batches, then one empty read to end.
+		// 50 full batches, then one empty read to end. Accepted in #118 (SPEC F10 and §10 set no read count).
+		$this->assertCount( 51, $reads );
 		foreach ( $reads as $q ) {
 			$this->assertStringNotContainsString( 'OFFSET', $q );
 			$this->assertStringContainsString( 'LIMIT 1000', $q );
@@ -186,24 +188,42 @@ class CsvExportTest extends WP_UnitTestCase {
 		$this->assertLessThan( 2 * 1024 * 1024, $big - $small );
 	}
 
-	public function test_refusals(): void {
-		$_GET = array( 's' => 'abc' );
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-		$export = new CsvExport( new Repository() );
+	/**
+	 * Run authorize() and return the wp_die() it makes. Fails if it lets the request through.
+	 *
+	 * @param CsvExport $export The export.
+	 */
+	private function refusal( CsvExport $export ): \WPDieException {
+		ob_start();
 		try {
-			ob_start();
 			$export->authorize();
-			$this->fail( 'Editor allowed.' );
 		} catch ( \WPDieException $e ) {
-			$this->assertSame( 'Sorry, you are not allowed to do that.', $e->getMessage() );
+			return $e;
 		} finally {
 			$this->assertSame( '', ob_get_clean() );
 		}
+		$this->fail( 'Expected a refusal.' );
+	}
 
+	public function test_editor_and_customer_get_403_with_no_output(): void {
+		$_GET   = array( 's' => 'abc' );
+		$export = new CsvExport( new Repository() );
+		foreach ( array( 'editor', 'customer' ) as $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+			$e = $this->refusal( $export );
+			$this->assertSame( 403, $e->getCode(), $role );
+			$this->assertSame( 'Sorry, you are not allowed to do that.', $e->getMessage(), $role );
+		}
+	}
+
+	public function test_wrong_nonce_is_refused_after_the_capability_check(): void {
+		$_GET = array( 's' => 'abc' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
-		$this->expectException( \WPDieException::class );
 		$_REQUEST['_wpnonce'] = 'wrong';
-		$export->authorize();
+		$e                    = $this->refusal( new CsvExport( new Repository() ) );
+		// The capability passed (a shop manager has edit_shop_orders), so the refusal is the nonce's, not the role's.
+		$this->assertSame( 403, $e->getCode() );
+		$this->assertNotSame( 'Sorry, you are not allowed to do that.', $e->getMessage() );
 	}
 
 	public function test_button_url_carries_term_status_and_nonce(): void {

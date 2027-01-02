@@ -128,6 +128,11 @@ class RepositorySearchTest extends WP_UnitTestCase {
 				$this->assertCount( 2, $seen );
 				foreach ( $seen as $sql ) {
 					foreach ( $wpdb->get_results( 'EXPLAIN ' . $sql, ARRAY_A ) as $plan ) {
+						// <derivedN> is the page of at most 25 ids the inner read chose; every read of our table is checked.
+						if ( 0 === strpos( (string) $plan['table'], '<derived' ) ) {
+							continue;
+						}
+						$this->assertSame( Table::name(), $plan['table'], $sql );
 						$this->assertNotSame( 'ALL', $plan['type'], $sql );
 					}
 				}

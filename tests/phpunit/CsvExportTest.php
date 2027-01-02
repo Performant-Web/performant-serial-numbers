@@ -253,7 +253,7 @@ class CsvExportTest extends WP_UnitTestCase {
 		);
 		$stream->rewind();
 		$text = (string) $stream->fread( 100000 );
-		$rows = array_map( 'str_getcsv', explode( "\n", trim( substr( $text, 3 ) ) ) );
+		$rows = array_map( static fn( $line ) => str_getcsv( $line, ',', '"', '' ), explode( "\n", trim( substr( $text, 3 ) ) ) );
 		$this->assertSame( array( 'A120', 'A140', 'A150' ), array_slice( array_column( $rows, 0 ), 1 ) );
 
 		$url = CsvExport::range_url( 7, 'A120', 'A150', '' );

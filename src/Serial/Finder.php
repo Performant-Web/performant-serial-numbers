@@ -68,10 +68,16 @@ final class Finder {
 			return $out;
 		}
 		$offset = max( 0, $page - 1 ) * Repository::PER_PAGE;
-		$rows   = $wpdb->get_results(
+		// The page's ids come from the index alone (serial_key, id and status are all in it), then the 25 rows by
+		// primary key. Sorting whole rows made MySQL 8 scan the table when a short term matched most of it (#134).
+		// STRAIGHT_JOIN and FORCE INDEX read the page first, then each row by primary key, however small the table.
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT * FROM {$table} WHERE {$where} ORDER BY ( serial_key = %s ) DESC, serial_key ASC, id ASC LIMIT %d OFFSET %d",
-				array_merge( $args, array( $key, Repository::PER_PAGE, $offset ) )
+				"SELECT STRAIGHT_JOIN {$table}.* FROM (
+					SELECT id, ( serial_key = %s ) AS exact FROM {$table} WHERE {$where}
+					ORDER BY exact DESC, serial_key ASC, id ASC LIMIT %d OFFSET %d
+				) AS page INNER JOIN {$table} FORCE INDEX (PRIMARY) ON {$table}.id = page.id ORDER BY page.exact DESC, {$table}.serial_key ASC, {$table}.id ASC",
+				array_merge( array( $key ), $args, array( Repository::PER_PAGE, $offset ) )
 			),
 			ARRAY_A
 		);
